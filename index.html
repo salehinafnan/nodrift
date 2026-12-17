@@ -12687,6 +12687,686 @@
           scroll-behavior: auto !important;
         }
       }
+
+      /* =========================================================================
+          SHIFT TIMELINE: the goal pill, the timeline, fixing a missed press
+          and the break reminder
+          ========================================================================= */
+
+      /* One line just above the controls. The phone and the tablet show the
+         goal half always and the state half while a shift runs; the desktop,
+         whose header already carries the goal, shows only the state half and
+         only while a shift runs. A direct child of .main-ui, so it shows and
+         hides by class alone (see .remote-session-banner). It takes the room
+         the controls used to keep from the timers, and leaves them a short
+         gap of their own, so it reads as part of the dock. */
+      .shift-pill {
+        display: none;
+        align-items: center;
+        flex: none;
+        align-self: center;
+        width: fit-content;
+        max-width: 100%;
+        min-width: 0;
+        margin: clamp(1.75rem, 5.5vh, 3.5rem) auto 0;
+        padding: 0.5rem 0.85rem 0.5rem 1rem;
+        border: var(--hairline);
+        border-radius: 999px;
+        background: var(--surface-1);
+        box-shadow: var(--elev-1);
+        color: var(--text-muted);
+        font: inherit;
+        font-size: var(--text-sm);
+        line-height: 1.25;
+        white-space: nowrap;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          background var(--motion-fast) ease,
+          border-color var(--motion-fast) ease,
+          transform var(--motion-fast) var(--ease-out);
+      }
+
+      .shift-pill.is-live {
+        display: flex;
+      }
+
+      .shift-pill.is-live ~ .actions {
+        margin-top: 1rem;
+      }
+
+      @media (hover: hover) {
+        .shift-pill:hover {
+          background: color-mix(in srgb, var(--text-main) 6%, var(--surface-1));
+        }
+      }
+
+      .shift-pill:active {
+        transform: scale(0.98);
+      }
+
+      .shift-pill-goal,
+      .shift-pill-state {
+        display: inline-flex;
+        align-items: center;
+        min-width: 0;
+      }
+
+      .shift-pill-goal {
+        display: none;
+        gap: 0.5rem;
+        flex: none;
+      }
+
+      .shift-pill-dot {
+        flex: none;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent-blue);
+        box-shadow: 0 0 0 4px
+          color-mix(in srgb, var(--accent-blue) 22%, transparent);
+        transition:
+          background var(--motion-fast) ease,
+          box-shadow var(--motion-fast) ease;
+      }
+
+      .shift-pill.is-reached .shift-pill-dot {
+        background: var(--accent-work);
+        box-shadow: 0 0 0 4px
+          color-mix(in srgb, var(--accent-work) 22%, transparent);
+      }
+
+      .shift-pill-label {
+        font-size: 0.74em;
+        font-weight: 600;
+        letter-spacing: var(--overline-tracking);
+        text-transform: uppercase;
+      }
+
+      .shift-pill-value,
+      .shift-pill-time {
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .shift-pill-value {
+        color: var(--text-main);
+      }
+
+      .shift-pill-state {
+        gap: 0.35em;
+        overflow: hidden;
+      }
+
+      .shift-pill-mode,
+      .shift-pill-since,
+      .shift-pill-time {
+        flex: none;
+      }
+
+      .shift-pill[data-mode="work"] .shift-pill-state {
+        color: var(--accent-work);
+      }
+
+      .shift-pill[data-mode="break"] .shift-pill-state {
+        color: var(--accent-break);
+      }
+
+      .shift-pill-mode {
+        font-weight: 600;
+      }
+
+      .shift-pill-chevron {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        margin-left: 0.1rem;
+        color: var(--text-muted);
+      }
+
+      /* Desktop: the goal is in the header, so the pill is the state alone. */
+      @media (min-width: 1150px) {
+        .shift-pill:not(.is-live) {
+          display: none;
+        }
+      }
+
+      /* A break past the reminder's limit. Floats over the top of the stage
+         so the timers never move for it. */
+      .break-nudge {
+        display: none;
+        position: absolute;
+        z-index: 5;
+        top: calc(var(--shell-inset, 16px) + 4.5rem);
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(calc(100% - 2 * var(--shell-inset, 16px)), 34rem);
+        padding: 0.9rem 1rem;
+        border: 1px solid
+          color-mix(in srgb, var(--accent-break) 40%, transparent);
+        border-radius: var(--radius-lg);
+        background: color-mix(
+          in srgb,
+          var(--accent-break) 12%,
+          var(--panel-bg)
+        );
+        box-shadow: var(--elev-2);
+        animation: break-nudge-in var(--motion-slow, 0.3s)
+          var(--ease-out, ease-out);
+      }
+
+      .break-nudge.is-visible {
+        display: block;
+      }
+
+      @keyframes break-nudge-in {
+        from {
+          opacity: 0;
+          transform: translate(-50%, -6px);
+        }
+      }
+
+      .break-nudge-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.7rem;
+      }
+
+      .break-nudge-icon {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 2.1rem;
+        height: 2.1rem;
+        border-radius: 50%;
+        color: var(--accent-break);
+        background: color-mix(in srgb, var(--accent-break) 20%, transparent);
+      }
+
+      .break-nudge-text {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        min-width: 0;
+      }
+
+      .break-nudge-title {
+        font-size: var(--text-base);
+        font-weight: 600;
+        color: var(--text-main);
+      }
+
+      .break-nudge-body {
+        font-size: var(--text-xs);
+        line-height: 1.4;
+        color: var(--text-muted);
+      }
+
+      .break-nudge-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+        margin-top: 0.8rem;
+      }
+
+      .break-nudge-actions button {
+        min-height: 40px;
+        white-space: nowrap;
+      }
+
+      /* The timeline. */
+      .tl-summary {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.5rem;
+        margin-bottom: 1rem;
+      }
+
+      .tl-summary div {
+        min-width: 0;
+        padding: 0.55rem 0.7rem;
+        border: var(--hairline);
+        border-radius: var(--radius-md);
+        background: var(--surface-1);
+      }
+
+      .tl-summary span {
+        display: block;
+        font-size: 0.66rem;
+        font-weight: 600;
+        letter-spacing: var(--overline-tracking);
+        text-transform: uppercase;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .tl-summary b {
+        display: block;
+        margin-top: 0.15rem;
+        font-size: var(--text-base);
+        font-weight: 600;
+        color: var(--text-main);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .tl-list {
+        max-height: min(52vh, 30rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 0.2rem 0.2rem 0 0;
+      }
+
+      .tl-row {
+        --c: var(--text-muted);
+        --rail: var(--hairline-color);
+        display: grid;
+        grid-template-columns: 4.9rem 1.2rem minmax(0, 1fr);
+        column-gap: 0.55rem;
+        align-items: start;
+      }
+
+      .tl-work {
+        --c: var(--accent-work);
+      }
+
+      .tl-break {
+        --c: var(--accent-break);
+      }
+
+      .tl-start,
+      .tl-end {
+        --c: var(--text-main);
+      }
+
+      .rail-work {
+        --rail: color-mix(in srgb, var(--accent-work) 55%, transparent);
+      }
+
+      .rail-break {
+        --rail: color-mix(in srgb, var(--accent-break) 55%, transparent);
+      }
+
+      .tl-time {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        padding-top: 0.1rem;
+        font-size: var(--text-xs);
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .tl-day {
+        font-size: 0.68rem;
+        opacity: 0.8;
+      }
+
+      .tl-node {
+        position: relative;
+        display: flex;
+        justify-content: center;
+        align-self: stretch;
+      }
+
+      .tl-node::after {
+        content: "";
+        position: absolute;
+        top: 1.05rem;
+        bottom: -0.2rem;
+        width: 2px;
+        border-radius: 2px;
+        background: var(--rail);
+      }
+
+      .tl-row:last-child .tl-node::after {
+        display: none;
+      }
+
+      .tl-node i {
+        position: relative;
+        z-index: 1;
+        width: 11px;
+        height: 11px;
+        margin-top: 0.3rem;
+        border-radius: 50%;
+        background: var(--c);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 22%, transparent);
+      }
+
+      .tl-note .tl-node i {
+        width: 9px;
+        height: 9px;
+        margin-top: 0.38rem;
+        background: var(--surface-3, var(--panel-bg));
+        border: 2px solid var(--text-muted);
+        box-shadow: none;
+      }
+
+      .tl-body {
+        min-width: 0;
+        padding-bottom: 0.9rem;
+      }
+
+      .tl-head {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.25rem 0.5rem;
+        font-size: var(--text-sm);
+        font-weight: 600;
+        color: var(--text-main);
+      }
+
+      .tl-title {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      .tl-note .tl-head {
+        font-weight: 500;
+        color: var(--text-muted);
+      }
+
+      .tl-live {
+        padding: 0.1rem 0.45rem;
+        border-radius: 999px;
+        font-size: 0.66rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--c);
+        background: color-mix(in srgb, var(--c) 16%, transparent);
+      }
+
+      .tl-dur {
+        margin-left: auto;
+        font-size: var(--text-xs);
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .tl-sub {
+        margin-top: 0.15rem;
+        font-size: var(--text-xs);
+        line-height: 1.4;
+        color: var(--text-muted);
+        overflow-wrap: anywhere;
+      }
+
+      .tl-fix {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem 0.6rem;
+        margin-top: 0.55rem;
+        padding: 0.6rem 0.7rem;
+        border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
+        border-radius: var(--radius-md);
+        background: color-mix(in srgb, var(--c) 9%, var(--surface-1));
+      }
+
+      .tl-fix span {
+        flex: 1 1 10rem;
+        font-size: var(--text-xs);
+        line-height: 1.35;
+        color: var(--text-muted);
+      }
+
+      .tl-fix button {
+        flex: none;
+        white-space: nowrap;
+      }
+
+      /* !important against the themes' rule that frames every button in a
+         dialog. */
+      .tl-link {
+        display: inline;
+        margin-top: 0.4rem;
+        padding: 0;
+        border: 0 !important;
+        background: none !important;
+        box-shadow: none !important;
+        font: inherit;
+        font-size: var(--text-xs);
+        color: var(--accent-blue);
+        text-align: left;
+        cursor: pointer;
+      }
+
+      @media (hover: hover) {
+        .tl-link:hover {
+          text-decoration: underline;
+        }
+      }
+
+      .tl-empty {
+        margin: 0.5rem 0 1rem;
+        font-size: var(--text-sm);
+        line-height: 1.5;
+        color: var(--text-muted);
+      }
+
+      .tl-foot {
+        margin: 0.6rem 0 0;
+        font-size: var(--text-xs);
+        color: var(--text-muted);
+        text-align: center;
+      }
+
+      /* The End Shift dialog's copy: framed, shorter, scrolled to its end. */
+      .tl-list.tl-compact {
+        max-height: 14rem;
+        padding: 0.8rem 0.6rem 0 0.2rem;
+        border: var(--hairline);
+        border-radius: var(--radius-md);
+        background: var(--surface-1);
+      }
+
+      .tl-compact .tl-row {
+        grid-template-columns: 4.6rem 1.1rem minmax(0, 1fr);
+      }
+
+      /* Fixing a missed press. */
+      .fix-time-field {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+      }
+
+      .fix-time-field input {
+        flex: 1;
+        min-width: 0;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .fix-time-hint {
+        flex: none;
+        font-size: var(--text-xs);
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      .fix-time-hint:empty {
+        display: none;
+      }
+
+      .fix-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-top: 0.65rem;
+      }
+
+      .fix-chips:empty {
+        display: none;
+      }
+
+      .fix-chip {
+        padding: 0.35rem 0.75rem;
+        border: var(--hairline);
+        border-radius: 999px;
+        background: var(--surface-1);
+        color: var(--text-muted);
+        font: inherit;
+        font-size: var(--text-xs);
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+      }
+
+      .fix-chip.is-active {
+        color: var(--accent-blue);
+        border-color: color-mix(
+          in srgb,
+          var(--accent-blue) 50%,
+          transparent
+        ) !important;
+        background: color-mix(
+          in srgb,
+          var(--accent-blue) 12%,
+          transparent
+        ) !important;
+      }
+
+      .fix-error {
+        margin: 0.5rem 0 0;
+        font-size: var(--text-xs);
+        color: var(--accent-break);
+      }
+
+      .fix-error:empty {
+        display: none;
+      }
+
+      #fix-preview .modal-detail-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.75rem;
+        font-variant-numeric: tabular-nums;
+      }
+
+      #fix-preview .modal-detail-row > span:last-child {
+        color: var(--text-main);
+        text-align: right;
+      }
+
+      .fix-up {
+        color: var(--accent-work);
+        font-weight: 600;
+      }
+
+      .fix-down {
+        color: var(--accent-break);
+        font-weight: 600;
+      }
+
+      #fix-apply-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .timeline-active svg {
+        color: var(--accent-blue);
+      }
+
+      /* Phone and tablet. */
+      @media (max-width: 1149px) {
+        .shift-pill {
+          display: flex;
+          gap: 0.7rem;
+          font-size: clamp(0.92rem, calc(var(--timer-size) * 0.135), 1.2rem);
+        }
+
+        .shift-pill-goal {
+          display: inline-flex;
+        }
+
+        .shift-pill:not(.is-live) .shift-pill-state {
+          display: none;
+        }
+
+        /* The hairline between the halves. */
+        .shift-pill.is-live .shift-pill-state::before {
+          content: "";
+          flex: none;
+          width: 1px;
+          height: 1.05em;
+          margin-right: 0.35rem;
+          background: var(--hairline-color);
+        }
+
+        .shift-pill ~ .actions,
+        .shift-pill.is-live ~ .actions {
+          margin-top: 0.6rem;
+        }
+
+        /* Under the top bar, over the timers. */
+        .break-nudge {
+          position: fixed;
+          top: calc(
+            max(0px, var(--m-safe-top)) + var(--m-topbar-top) +
+              var(--m-topbar-h) + 14px
+          );
+          width: min(calc(100% - 2 * var(--m-inset)), 34rem);
+        }
+
+        /* The sheet scrolls; the list inside it need not. */
+        .tl-list:not(.tl-compact) {
+          max-height: none;
+          overflow: visible;
+        }
+      }
+
+      /* The narrowest phones: the same words, tighter. */
+      @media (max-width: 374px) {
+        .shift-pill {
+          gap: 0.5rem;
+          padding: 0.45rem 0.7rem 0.45rem 0.8rem;
+          font-size: 0.86rem;
+        }
+
+        .shift-pill-chevron {
+          display: none;
+        }
+
+        .tl-row {
+          grid-template-columns: 4.4rem 1.1rem minmax(0, 1fr);
+          column-gap: 0.45rem;
+        }
+      }
+
+      /* A phone on its side. */
+      @media (max-width: 1149px) and (max-height: 500px) {
+        .shift-pill {
+          margin-top: 1rem;
+          padding-block: 0.3rem;
+          font-size: 0.86rem;
+        }
+
+        .shift-pill ~ .actions,
+        .shift-pill.is-live ~ .actions {
+          margin-top: 0.5rem;
+        }
+
+        .break-nudge {
+          padding: 0.65rem 0.8rem;
+        }
+
+        .break-nudge-body {
+          display: none;
+        }
+
+        .break-nudge-actions {
+          margin-top: 0.55rem;
+        }
+      }
     </style>
 
     <!-- ========================================================================= PRE-PAINT THEME BOOT Resolves the stored theme and writes. -->
@@ -13051,6 +13731,12 @@
           </svg>
         </button>
         <h3 class="modal-header">End of Day Submission</h3>
+        <!-- The shift's timeline, to check before it is filed. Filled by
+             renderEodTimeline(); hidden when nothing was recorded. -->
+        <div class="form-group" id="eod-timeline-group" style="display: none">
+          <span class="form-label">This shift</span>
+          <div id="eod-timeline" class="tl-list tl-compact" role="list"></div>
+        </div>
         <div class="form-group">
           <label class="form-label" for="modal-shift-notes"
             >Tasks Completed / Shift Notes (Optional)</label
@@ -13865,6 +14551,36 @@
               </li>
             </ul>
             <hr />
+            <h4>The shift timeline</h4>
+            <p>
+              Every press of Work, Break and End Shift is kept on the shift's
+              timeline, together with idle answers, Adjust Timer, midnight, the
+              shift moving to another device, and later edits in the Logbook.
+              Tap the pill just above the buttons, or press <code>L</code>, to
+              see it while the shift runs. The End Shift box shows it before you
+              save, and the Logbook keeps it with each shift.
+            </p>
+            <ul>
+              <li>
+                Forgot to press <strong>Work</strong> after a break? Open the
+                timeline and choose <strong>I was back at…</strong>. Type the
+                time or tap one of the suggestions, check the preview, and the
+                time since then moves from break to production.
+              </li>
+              <li>
+                Forgot to press <strong>Break</strong>? While working, the
+                timeline offers the same fix the other way round.
+              </li>
+              <li>
+                The correction is written on the timeline, and an
+                <strong>Undo</strong> button appears straight after.
+              </li>
+            </ul>
+            <p>
+              On a phone or tablet the same pill also shows today's goal. Its
+              dot turns green once the goal is met.
+            </p>
+            <hr />
             <h4>The Daily Goal</h4>
             <p>
               The goal in the top bar is how many hours you are aiming for today.
@@ -14332,6 +15048,11 @@
                 confirm, and a deleted entry cannot be brought back except from a
                 backup or a snapshot.
               </li>
+              <li>
+                The <strong>timeline</strong> icon shows the shift's presses and
+                corrections. Shifts saved before the timeline existed, and
+                shifts added by hand, don't have one, so the icon is dimmed.
+              </li>
             </ul>
             <hr />
             <h4>Filters and saved views</h4>
@@ -14511,6 +15232,13 @@
                 deciding you are idle. Type it the same way as any other duration,
                 for example <code>45m</code> or <code>1h 30m</code>. It starts at
                 1 hour, and is only shown while idle lock is on.
+              </li>
+              <li>
+                <strong>Break reminder</strong> — shows a banner when a break
+                has run longer than <strong>After</strong> (15 minutes unless
+                you change it), the next time the app is on screen. It offers
+                <strong>Still on break</strong>, or the same fix as the timeline
+                if you went back to work and forgot to press Work.
               </li>
               <li>
                 <strong>Auto-save JSON backup</strong> — downloads a backup file
@@ -14784,6 +15512,7 @@
               </li>
               <li><code>Alt</code> + <code>N</code> — add a shift by hand.</li>
               <li><code>Alt</code> + <code>T</code> — change theme.</li>
+              <li><code>L</code> — open the running shift's timeline.</li>
               <li><code>?</code> — open this guide.</li>
             </ul>
             <hr />
@@ -15576,6 +16305,96 @@
               <g data-sprite="sprite-009"></g>
             </svg>
             <span>Edit Note</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- The shift timeline: the running shift's, or a filed one's from the
+         Logbook. Drawn by renderTimelineModal(). -->
+    <div
+      id="timeline-modal"
+      class="modal-overlay"
+      onclick="if (event.target === this) closeTimelineModal();"
+    >
+      <div
+        class="modal-container modal-width-sm accent-info timeline-container"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="timeline-title"
+      >
+        <button
+          class="modal-close-btn"
+          aria-label="Close"
+          onclick="closeTimelineModal()"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+        <h3 class="modal-header" id="timeline-title">Shift Timeline</h3>
+        <div id="timeline-summary" class="tl-summary"></div>
+        <div id="timeline-list" class="tl-list" role="list"></div>
+        <p id="timeline-foot" class="tl-foot"></p>
+      </div>
+    </div>
+
+    <!-- "I was back at…" and "I went on break at…": moves the running
+         segment's start back to when it really began. See
+         openTimelineFix(). -->
+    <div
+      id="fix-modal"
+      class="modal-overlay"
+      onclick="if (event.target === this) closeTimelineFix();"
+    >
+      <div
+        class="modal-container modal-width-sm accent-info"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fix-title"
+      >
+        <button
+          class="modal-close-btn"
+          aria-label="Close"
+          onclick="closeTimelineFix()"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+        <h3 class="modal-header" id="fix-title">Back at work at…</h3>
+        <div class="form-group">
+          <label class="form-label" for="fix-time" id="fix-time-label"
+            >Break started</label
+          >
+          <div class="fix-time-field">
+            <input
+              type="text"
+              id="fix-time"
+              class="input-standard"
+              autocomplete="off"
+              inputmode="text"
+              oninput="onTimelineFixInput()"
+              onblur="onTimelineFixBlur()"
+            />
+            <span class="fix-time-hint" id="fix-time-hint"></span>
+          </div>
+          <div class="fix-chips" id="fix-chips"></div>
+          <p class="fix-error" id="fix-error" role="alert"></p>
+        </div>
+        <div class="modal-detail-well" id="fix-preview"></div>
+        <div class="action-row">
+          <button class="btn-secondary" onclick="closeTimelineFix()">
+            Cancel
+          </button>
+          <button
+            class="btn-info-outline"
+            id="fix-apply-btn"
+            onclick="applyTimelineFix()"
+          >
+            Apply
           </button>
         </div>
       </div>
@@ -16700,6 +17519,49 @@
           </div>
         </div>
 
+        <!-- A break that has run past the reminder's limit. Shown by class,
+             never by an inline display: see the note on
+             .remote-session-banner. Drawn by renderBreakNudge(). -->
+        <div id="break-nudge" class="break-nudge" role="status">
+          <div class="break-nudge-row">
+            <span class="break-nudge-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <line x1="9" y1="5" x2="9" y2="19"></line>
+                <line x1="15" y1="5" x2="15" y2="19"></line>
+              </svg>
+            </span>
+            <div class="break-nudge-text">
+              <span class="break-nudge-title" id="break-nudge-title"></span>
+              <span class="break-nudge-body" id="break-nudge-body"></span>
+            </div>
+          </div>
+          <div class="break-nudge-actions">
+            <button
+              type="button"
+              class="btn-secondary"
+              onclick="snoozeBreakNudge()"
+            >
+              Still on break
+            </button>
+            <button
+              type="button"
+              class="btn-info-outline"
+              onclick="openTimelineFix()"
+            >
+              I was back at…
+            </button>
+          </div>
+        </div>
+
         <!-- Live Counters Visualization Section -->
         <div class="timers-wrapper">
           <!-- TOP: Production Section -->
@@ -16754,6 +17616,42 @@
             </div>
           </div>
         </div>
+
+        <!-- The goal and what the shift is doing, just above the controls.
+             The goal half is the phone's and the tablet's (the desktop has
+             the header's goal pill); the state half shows while a shift
+             runs, and opens its timeline. Drawn by renderShiftPill(). -->
+        <button
+          type="button"
+          id="shift-pill"
+          class="shift-pill"
+          onclick="onShiftPillClick()"
+        >
+          <span class="shift-pill-goal">
+            <span class="shift-pill-dot" aria-hidden="true"></span>
+            <span class="shift-pill-label" id="shift-pill-goal-label"
+              >Goal</span
+            >
+            <span class="shift-pill-value" id="shift-pill-goal-value"></span>
+          </span>
+          <span class="shift-pill-state" id="shift-pill-state">
+            <span class="shift-pill-mode" id="shift-pill-mode"></span>
+            <span class="shift-pill-since">since</span>
+            <span class="shift-pill-time" id="shift-pill-time"></span>
+            <svg
+              class="shift-pill-chevron"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="9 6 15 12 9 18"></polyline>
+            </svg>
+          </span>
+        </button>
 
         <!-- Dynamic Active Session Controllers -->
         <div class="actions">
@@ -18483,6 +19381,45 @@
                         class="input-standard"
                         onfocus="this.select()"
                         onblur="onIdleInputBlur(this.value)"
+                        onkeydown="
+                          if (event.key === 'Enter') {
+                            this.blur();
+                          }
+                        "
+                      />
+                    </div>
+                  </div>
+
+                  <div class="settings-separator"></div>
+
+                  <!-- Break reminder: a banner once a break runs this long,
+                       with a way to say work started earlier. -->
+                  <div class="settings-row">
+                    <span class="settings-label">Break reminder</span>
+                    <label class="switch">
+                      <input
+                        type="checkbox"
+                        id="break-nudge-toggle"
+                        checked
+                        onchange="onBreakNudgeToggleChange()"
+                      />
+                      <span class="slider-toggle"></span>
+                    </label>
+                  </div>
+                  <div
+                    id="break-nudge-range-container"
+                    class="settings-row flex-col idle-threshold-row"
+                  >
+                    <div class="idle-popup-subrow">
+                      <span class="settings-label settings-sublabel"
+                        >After</span
+                      >
+                      <input
+                        type="text"
+                        id="break-nudge-input"
+                        class="input-standard"
+                        onfocus="this.select()"
+                        onblur="onBreakNudgeInputBlur(this.value)"
                         onkeydown="
                           if (event.key === 'Enter') {
                             this.blur();
@@ -22112,6 +23049,8 @@
         plus: `<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" width="18" height="18">${getSprite("sprite-042")}</svg>`,
         note: `<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8">${getSprite("sprite-043")}</svg>`,
         trash: `<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8">${getSprite("sprite-044")}</svg>`,
+        /* A rail with stops on it: the shift's timeline. */
+        timeline: `<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="7" x2="6" y2="17"></line><circle cx="6" cy="5" r="2"></circle><circle cx="6" cy="19" r="2"></circle><line x1="11" y1="5" x2="20" y2="5"></line><line x1="11" y1="12" x2="17" y2="12"></line><circle cx="6" cy="12" r="1.2"></circle><line x1="11" y1="19" x2="20" y2="19"></line></svg>`,
         themeEink: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="theme-icon-eink">${getSprite("sprite-045")}</svg>`,
         themeVercel: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="theme-icon-vercel">${getSprite("sprite-046")}</svg>`,
         themeSfDark: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="theme-icon-sf-dark">${getSprite("sprite-047")}</svg>`,
@@ -22178,7 +23117,12 @@
         lastHeartbeatWall: null,
         tabHiddenAt: null,
         goalAutopopulateEnabled: true,
+        /* Remind the user once a break has run this long (see
+           renderBreakNudge). */
+        breakNudgeEnabled: true,
+        breakNudgeMinutes: 15,
         notes: "", // Persisted session notes
+        shiftEvents: [], // The running shift's timeline (section 9b)
       };
 
       // Shared State Backups and Transaction Variables
@@ -22193,6 +23137,9 @@
       };
       let lastStateBackup = null;
       let lastAdjustmentStateBackup = null;
+      /* The session as it was before the last timeline correction, for its
+         Undo (see applyTimelineFix). */
+      let lastFixStateBackup = null;
       let displayBaseDate = null;
       let lastActivity = Date.now();
       let lastPointerResetTime = 0;
@@ -25966,6 +26913,11 @@
           deltaMs,
           CLOCK_MEASUREMENT_STATE_KEYS,
         );
+        rebaseTimestampBag(
+          lastFixStateBackup,
+          deltaMs,
+          CLOCK_MEASUREMENT_STATE_KEYS,
+        );
 
         // loginTimestamp is strictly immutable, never rebased.
 
@@ -26866,6 +27818,10 @@
              preferences: adopting a session without it makes the receiving
              device render the wrong target for time already worked. */
           "shiftStartGoalSec",
+          /* The running shift's timeline. Its instants are converted at the
+             wire like the ones in SYNC_INSTANT_KEYS, but they sit inside a
+             list, so sessionToWire does it by hand (rebaseShiftEvents). */
+          "shiftEvents",
         ];
 
         /* Any device writes these and the newest edit wins. Preferences are
@@ -26878,6 +27834,8 @@
           "autoBackupEnabled",
           "autoEmailEnabled",
           "goalAutopopulateEnabled",
+          "breakNudgeEnabled",
+          "breakNudgeMinutes",
         ];
 
         /* lastActivity and tabHiddenAt never leave the device — see the note
@@ -26893,6 +27851,9 @@
           /* Shift entries a failed save held back on this device; they reach
              other devices as records, once filed. */
           "unfiledShifts",
+          /* "Still on break" on this device's break reminder. Each device
+             asks for itself. */
+          "breakNudgeSnooze",
         ];
 
         /* The running task travels with the session because it is part of it:
@@ -26934,12 +27895,23 @@
         function sessionToWire(s) {
           const out = pick(s, SESSION_FIELDS);
           rebaseTimestampBag(out, -serverOffsetMs, SYNC_INSTANT_KEYS);
+          if (Array.isArray(out.shiftEvents)) {
+            out.shiftEvents = rebaseShiftEvents(
+              out.shiftEvents,
+              -serverOffsetMs,
+            );
+          }
           return out;
         }
 
         function sessionFromWire(payload) {
           const out = pick(payload, SESSION_FIELDS);
           rebaseTimestampBag(out, serverOffsetMs, SYNC_INSTANT_KEYS);
+          if (out.shiftEvents !== undefined) {
+            out.shiftEvents = cleanShiftEvents(
+              rebaseShiftEvents(out.shiftEvents, serverOffsetMs),
+            );
+          }
           return out;
         }
 
@@ -30577,6 +31549,9 @@
             const k = Sync.SESSION_FIELDS[i];
             if (next[k] !== undefined) state[k] = next[k];
           }
+          /* A session written by a build without the timeline brings none,
+             and whatever this device held belongs to some other shift. */
+          if (next.shiftEvents === undefined) state.shiftEvents = [];
 
           /* The user is demonstrably here — they are looking at this device.
              Inheriting the other one's idle timestamp would trip the idle
@@ -30987,6 +31962,22 @@
                 phase === "follower",
               );
               adoptedNow = !lastAdoptError;
+            }
+            /* The user brought somebody else's running shift here: that is a
+               moment in the shift, and the timeline says where it went. */
+            if (
+              adoptedNow &&
+              force &&
+              phase === "owner" &&
+              state.loginTimestamp &&
+              typeof logShiftEvent === "function"
+            ) {
+              logShiftEvent({
+                t: Date.now(),
+                k: "handoff",
+                d: labelFor(Sync.deviceId),
+              });
+              if (typeof saveState === "function") saveState(true);
             }
             /* Refused our own echo, so this device now holds the lease and
                the only copy that is current. The acquiring beat never pushes
@@ -34415,8 +35406,11 @@
       /**
        * Rotates tracking cycles Work <=> Break modes safely.
        * @param {string} mode - 'work', 'break', or null.
+       * @param {Object} [opts]
+       * @param {boolean} [opts.silent] - Leave the timeline alone: the caller
+       *   records the change itself (an answered pause).
        */
-      function switchMode(mode) {
+      function switchMode(mode, opts = {}) {
         if (state.currentMode === mode) return;
 
         /* The session belongs to another device. The buttons are already
@@ -34470,6 +35464,8 @@
           const toast = DOM.undoToast;
           if (toast) toast.classList.remove("toast-visible");
         }
+        /* A correction can only be undone onto the shift it corrected. */
+        lastFixStateBackup = null;
 
         state.currentMode = mode;
         _syncAdjustPopupContext();
@@ -34492,7 +35488,10 @@
               );
             state.lastHeartbeatWall = nowWall;
             markClockHeartbeat();
+            /* A new shift starts a new timeline. */
+            state.shiftEvents = [];
           }
+          if (!opts.silent) logShiftEvent({ t: nowWall, k: mode });
         } else {
           setSessionAnchor(null);
         }
@@ -34503,6 +35502,1204 @@
 
         insightsCacheKey = null;
         renderInsights();
+      }
+
+      /*==========================================================================
+       * 9b. THE SHIFT TIMELINE
+       * =========================================================================*/
+
+      /* Every press of Work, Break and End Shift, and everything the app does
+         to a shift on the user's behalf, as a list of instants. It lives in
+         the session (state.shiftEvents) while the shift runs, so it survives
+         a reload and crosses to another device with the rest of the session,
+         and it is filed inside the shift's record when the shift ends.
+
+         A record of what happened, never a source of truth: the timers still
+         come from the anchors and the banked seconds, and nothing reads this
+         list back to compute a total.
+
+         Kinds, by `k`:
+           work, break  a mode began at t. x:1 when it was set afterwards
+                        through the fix flow; v:"midnight" when the shift
+                        carried over the work zone's midnight.
+           idle         a pause from t to u, answered c (work, break or
+                        discard); y is the pause's kind, p the mode before it
+                        and r the mode after it.
+           adjust       Adjust Timer changed timer m by s seconds (signed).
+           fix          at t the user said mode m really began at a, which
+                        moved s seconds from the other timer.
+           handoff      the session moved to device d.
+           end          the shift ended (records only); v:"midnight" when the
+                        rollover filed it.
+           edit         the filed record was edited (records only); c holds
+                        { field: [before, after] }.
+
+         Instants are this device's clock, like loginTimestamp, and cross the
+         wire through the same offset (rebaseShiftEvents). */
+      const SHIFT_EVENT_LIMIT = 200;
+      const SHIFT_EVENT_KINDS = [
+        "work",
+        "break",
+        "idle",
+        "adjust",
+        "fix",
+        "handoff",
+        "end",
+        "edit",
+      ];
+      /* The kinds a cap may never drop: they are the shape of the day. */
+      const SHIFT_EVENT_SPINE = ["work", "break", "end"];
+
+      /* A list that came from storage, the wire or a backup, reduced to
+         entries the renderer can trust: known kinds at finite instants, in
+         order, at most SHIFT_EVENT_LIMIT of them. Always a new array. */
+      function cleanShiftEvents(list) {
+        if (!Array.isArray(list)) return [];
+        const out = [];
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i];
+          if (!e || typeof e !== "object") continue;
+          if (!Number.isFinite(e.t)) continue;
+          if (SHIFT_EVENT_KINDS.indexOf(e.k) === -1) continue;
+          out.push(e);
+        }
+        /* Stable, so two events at one instant keep the order they were
+           written in. */
+        out.sort((a, b) => a.t - b.t);
+        return capShiftEvents(out);
+      }
+
+      function capShiftEvents(list) {
+        while (list.length > SHIFT_EVENT_LIMIT) {
+          let drop = -1;
+          for (let i = 0; i < list.length; i++) {
+            if (SHIFT_EVENT_SPINE.indexOf(list[i].k) === -1) {
+              drop = i;
+              break;
+            }
+          }
+          /* All spine: keep the first press, which is the shift's start. */
+          list.splice(drop === -1 ? 1 : drop, 1);
+        }
+        return list;
+      }
+
+      function shiftEventList() {
+        return Array.isArray(state.shiftEvents) ? state.shiftEvents : [];
+      }
+
+      /* Adds one event in time order. A new array every time: undo points
+         and the session snapshots hold the old one by reference. */
+      function logShiftEvent(ev) {
+        if (!ev || !Number.isFinite(ev.t)) return;
+        if (SHIFT_EVENT_KINDS.indexOf(ev.k) === -1) return;
+        const list = shiftEventList().slice();
+        let i = list.length;
+        while (i > 0 && list[i - 1].t > ev.t) i--;
+        list.splice(i, 0, ev);
+        state.shiftEvents = capShiftEvents(list);
+      }
+
+      /* Moves every instant in a list by deltaMs, for the wire. */
+      function rebaseShiftEvents(list, deltaMs) {
+        if (!Array.isArray(list)) return list;
+        if (!deltaMs || !isFinite(deltaMs)) return list.slice();
+        return list.map((e) => {
+          if (!e || typeof e !== "object") return e;
+          const out = Object.assign({}, e);
+          ["t", "u", "a"].forEach((k) => {
+            if (Number.isFinite(out[k])) out[k] += deltaMs;
+          });
+          return out;
+        });
+      }
+
+      /* The part of the running shift's list a record filed at untilMs
+         takes, closed by an end event. Null when nothing was recorded, so a
+         shift from before the timeline existed files without one rather than
+         with a timeline that says it was a single press. */
+      function shiftEventsForRecord(untilMs, endExtra) {
+        const list = shiftEventList().filter((e) => e.t <= untilMs);
+        if (!list.length) return null;
+        list.push(Object.assign({ t: untilMs, k: "end" }, endExtra || {}));
+        return cleanShiftEvents(list);
+      }
+
+      /* The rollover's other half: what the new day keeps. A shift still
+         running carries on in the mode it was in, from the boundary. */
+      function carryShiftEventsPast(boundaryMs, mode) {
+        const kept = shiftEventList().filter((e) => e.t >= boundaryMs);
+        const head =
+          mode === "work" || mode === "break"
+            ? [{ t: boundaryMs, k: mode, v: "midnight" }]
+            : [];
+        state.shiftEvents = cleanShiftEvents(head.concat(kept));
+      }
+
+      /* "1h 48m", "35m", "<1m": the timeline's one way of writing a length. */
+      function timelineSpan(sec) {
+        const s = Number.isFinite(sec) ? Math.max(0, sec) : 0;
+        if (s > 0 && s < 60) return "<1m";
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+      }
+
+      /* The rows a timeline shows, worked out from its events. Mode rows
+         (work, break, the end) carry the length of time until the next mode
+         row; everything else is a note between them.
+
+         opts.live      the list belongs to the running shift; the open row
+                        runs to opts.nowMs and is marked as running.
+         opts.loginMs   when the shift started. A list whose first mode row
+                        comes later began before the timeline existed, and
+                        the start is put back without a mode.
+         opts.endMs     where a filed list with no end event stops.
+         opts.pausedAt  the running shift is paused (idle lock) since then.
+         opts.zone      the zone a correction's time is written in. */
+      function buildTimelineRows(events, opts) {
+        const o = opts || {};
+        const list = cleanShiftEvents(events);
+        const rows = [];
+        let open = null;
+        let mode = null;
+        let workSeen = false;
+
+        const close = (t) => {
+          if (open) {
+            open.end = Math.max(open.t, t);
+            open = null;
+          }
+        };
+        const begin = (t, m, extra) => {
+          close(t);
+          let title;
+          if (m === "work") {
+            title = workSeen ? "Back to work" : "Shift started";
+            workSeen = true;
+          } else {
+            title = "Break";
+          }
+          const row = Object.assign(
+            { kind: "mode", mode: m, t, title, sub: "" },
+            extra || {},
+          );
+          rows.push(row);
+          open = row;
+          mode = m;
+          return row;
+        };
+        const note = (t, title, sub) => {
+          rows.push({ kind: "note", t, title, sub: sub || "" });
+        };
+        const timerName = (m) => (m === "break" ? "break" : "production");
+
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i];
+          if (e.k === "work" || e.k === "break") {
+            let sub = "";
+            if (e.x) {
+              sub =
+                e.k === "work"
+                  ? "Set afterwards with “I was back at…”"
+                  : "Set afterwards with “I went on break at…”";
+            }
+            const row = begin(e.t, e.k, { sub, fixed: !!e.x });
+            if (e.v === "midnight") {
+              row.title = e.k === "work" ? "Continued after midnight" : "Break";
+              if (e.k === "break") row.sub = "Carried over midnight";
+            }
+          } else if (e.k === "idle") {
+            const gap = Number.isFinite(e.u) ? (e.u - e.t) / 1000 : 0;
+            const what = e.y === "system" ? "Asleep" : "Idle";
+            if (e.c === "discard") {
+              close(e.t);
+              mode = null;
+              note(
+                e.t,
+                `${what} ${timelineSpan(gap)}, not counted`,
+                "You discarded the pause",
+              );
+              if ((e.r === "work" || e.r === "break") && Number.isFinite(e.u)) {
+                const row = begin(e.u, e.r);
+                if (e.r === "work" && row.title === "Back to work") {
+                  row.sub = "After the pause";
+                }
+              }
+            } else if (e.c === mode) {
+              note(
+                e.t,
+                `${what} ${timelineSpan(gap)}, kept as ${e.c}`,
+                "You answered the pause",
+              );
+            } else if (e.c === "work" || e.c === "break") {
+              begin(e.t, e.c, {
+                sub: `${what} ${timelineSpan(gap)}, counted as ${e.c}`,
+              });
+            }
+          } else if (e.k === "end") {
+            close(e.t);
+            mode = null;
+            rows.push({
+              kind: "end",
+              t: e.t,
+              title: e.v === "midnight" ? "Filed at midnight" : "Shift ended",
+              sub: "",
+            });
+          } else if (e.k === "adjust") {
+            const s = Number(e.s) || 0;
+            if (!s) continue;
+            note(
+              e.t,
+              `Adjust Timer: ${s > 0 ? "+" : "−"}${timelineSpan(Math.abs(s))} ${timerName(e.m)}`,
+            );
+          } else if (e.k === "fix") {
+            const other = e.m === "work" ? "break" : "production";
+            note(
+              e.t,
+              e.m === "work"
+                ? `Corrected: back at work from ${timelineClock(e.a, o.zone)}`
+                : `Corrected: on break from ${timelineClock(e.a, o.zone)}`,
+              `Moved ${timelineSpan(e.s)} from ${other} to ${timerName(e.m)}`,
+            );
+          } else if (e.k === "handoff") {
+            note(e.t, `Continued on ${e.d || "another device"}`);
+          } else if (e.k === "edit") {
+            note(e.t, "Edited in the Logbook", describeTimelineEdit(e.c));
+          }
+        }
+
+        /* A running shift that is paused right now: what ran up to the pause
+           stops there, and the pause waits for its answer. */
+        if (o.live && Number.isFinite(o.pausedAt)) {
+          close(o.pausedAt);
+          rows.push({
+            kind: "note",
+            t: o.pausedAt,
+            title: "Paused",
+            sub: "Waiting for your answer",
+            live: true,
+          });
+        }
+
+        if (open) {
+          if (o.live) {
+            open.end = Math.max(open.t, Number(o.nowMs) || Date.now());
+            open.live = true;
+          } else {
+            const end = Number.isFinite(o.endMs) ? o.endMs : open.t;
+            open.end = Math.max(open.t, end);
+          }
+        }
+
+        /* A shift that began before its presses were recorded. */
+        const firstMode = rows.find((r) => r.kind === "mode");
+        if (
+          Number.isFinite(o.loginMs) &&
+          rows.length &&
+          rows[0].t - o.loginMs > 60000
+        ) {
+          const firstT = rows[0].t;
+          rows.unshift({
+            kind: "start",
+            t: o.loginMs,
+            end: Math.max(o.loginMs, firstT),
+            title: "Shift started",
+            sub: "Presses before this point weren't recorded",
+          });
+          if (firstMode && firstMode.title === "Shift started") {
+            firstMode.title = "Back to work";
+          }
+        }
+
+        for (let i = 0; i < rows.length; i++) {
+          const r = rows[i];
+          if (r.kind === "mode" || r.kind === "start") {
+            r.sec = Math.max(0, ((r.end || r.t) - r.t) / 1000);
+          }
+        }
+        return rows;
+      }
+
+      /* What an edit changed on a filed shift, as the timeline stores it:
+         the values as the logbook shows them, before and after. Null when
+         nothing it shows moved. */
+      function timelineEditChanges(before, after) {
+        const out = {};
+        const put = (k, a, b) => {
+          if (String(a == null ? "" : a) !== String(b == null ? "" : b)) {
+            out[k] = [a == null ? "" : String(a), b == null ? "" : String(b)];
+          }
+        };
+        /* The same day can be stored as 12/15/2026 or 12/15/26. */
+        const day = (key) => {
+          const p = TimeZones.parseKey(String(key || ""));
+          return p
+            ? formatDateKey(TimeZones.keyFromYMD(p.y, p.m, p.d), "weekday")
+            : key;
+        };
+        put("date", day(before.date), day(after.date));
+        put("login", before.login, after.login);
+        put("logout", before.logout, after.logout);
+        put("work", timelineSpan(before.workSec), timelineSpan(after.workSec));
+        put(
+          "break",
+          timelineSpan(before.breakSec),
+          timelineSpan(after.breakSec),
+        );
+        put("goal", timelineSpan(before.dayGoal), timelineSpan(after.dayGoal));
+        if ((before.notes || "") !== (after.notes || "")) {
+          out.notes = ["", ""];
+        }
+        return Object.keys(out).length ? out : null;
+      }
+
+      /* "Login 10:58 AM → 10:55 AM · Work 8h → 8h 10m" */
+      function describeTimelineEdit(changes) {
+        if (!changes || typeof changes !== "object") return "";
+        const names = {
+          date: "Date",
+          login: "Login",
+          logout: "Logout",
+          work: "Work",
+          break: "Break",
+          goal: "Goal",
+          notes: "Note",
+        };
+        const parts = [];
+        Object.keys(names).forEach((k) => {
+          const c = changes[k];
+          if (!Array.isArray(c) || c.length !== 2) return;
+          if (k === "notes") parts.push("Note changed");
+          else parts.push(`${names[k]} ${c[0] || "—"} → ${c[1] || "—"}`);
+        });
+        return parts.join(" · ");
+      }
+
+      /* A timeline time: the clock the screen uses, in the given zone. */
+      function timelineClock(ms, zone) {
+        if (!Number.isFinite(ms)) return "—";
+        try {
+          return TimeZones.formatter(
+            zone || getWorkZone(),
+            clockStyle("hm"),
+          ).format(new Date(ms));
+        } catch (e) {
+          return "—";
+        }
+      }
+
+      /* When the running mode began: the open row of the live timeline,
+         or the segment's anchor when nothing was recorded. Cached on the
+         list itself, which is replaced rather than edited. */
+      let _modeSinceCache = { list: null, key: "", value: null };
+      function currentModeSince() {
+        if (!state.loginTimestamp) return null;
+        if (state.idleLock) return state.idleStart || null;
+        if (state.currentMode !== "work" && state.currentMode !== "break") {
+          return null;
+        }
+        const list = shiftEventList();
+        const key = `${state.currentMode}|${list.length}`;
+        if (_modeSinceCache.list === list && _modeSinceCache.key === key) {
+          return _modeSinceCache.value;
+        }
+        let value = null;
+        const rows = buildTimelineRows(list, { live: true, nowMs: Date.now() });
+        for (let i = rows.length - 1; i >= 0; i--) {
+          if (rows[i].live) {
+            if (rows[i].mode === state.currentMode) value = rows[i].t;
+            break;
+          }
+        }
+        if (value === null) {
+          value = Number.isFinite(state.sessionAnchorWall)
+            ? state.sessionAnchorWall
+            : state.loginTimestamp;
+        }
+        _modeSinceCache = { list, key, value };
+        return value;
+      }
+
+      /* ── The shift pill ─────────────────────────────────────────────────
+
+         One line just above the controls: the goal, and while a shift runs,
+         what it is doing and since when. On a phone or a tablet it is the
+         only place the goal shows outside the settings sheet; the desktop
+         hides the goal half, because its header already carries it. */
+      function shiftGoalText(sec) {
+        const s = Math.max(0, Math.round(Number(sec) || 0));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+        return `${m}m`;
+      }
+
+      let _shiftPillGoalKey = "";
+      /* The goal half. Called by updateProgress, which has just worked out
+         the same goal for the progress bar, so the two can never disagree:
+         the dot goes green exactly when the bar does. */
+      function renderShiftPillGoal(goalSec, reached, noGoal) {
+        const key = `${goalSec}|${!!reached}|${!!noGoal}`;
+        if (key === _shiftPillGoalKey) return;
+        _shiftPillGoalKey = key;
+        const pill = document.getElementById("shift-pill");
+        if (!pill) return;
+        pill.classList.toggle("is-reached", !!reached && !noGoal);
+        setText(
+          document.getElementById("shift-pill-goal-value"),
+          noGoal ? "None today" : shiftGoalText(goalSec),
+        );
+        _shiftPillStateKey = "";
+        renderShiftPill();
+      }
+
+      let _shiftPillStateKey = "";
+      /* The state half, and the pill's label for a screen reader. */
+      function renderShiftPill() {
+        const pill = document.getElementById("shift-pill");
+        if (!pill) return;
+        const live = !!state.loginTimestamp;
+        let mode = "";
+        let label = "";
+        let since = null;
+        if (live) {
+          if (state.idleLock) {
+            mode = "paused";
+            label = "Paused";
+            since = state.idleStart;
+          } else if (state.currentMode === "work") {
+            mode = "work";
+            label = "Working";
+            since = currentModeSince();
+          } else if (state.currentMode === "break") {
+            mode = "break";
+            label = "On break";
+            since = currentModeSince();
+          } else {
+            mode = "paused";
+            label = "Paused";
+          }
+        }
+        const timeText = Number.isFinite(since) ? timelineClock(since) : "";
+        const goalText =
+          (document.getElementById("shift-pill-goal-value") || {})
+            .textContent || "";
+        const key = `${live}|${mode}|${timeText}|${goalText}`;
+        if (key === _shiftPillStateKey) return;
+        _shiftPillStateKey = key;
+
+        pill.classList.toggle("is-live", live);
+        if (pill.dataset.mode !== mode) pill.dataset.mode = mode;
+        setText(document.getElementById("shift-pill-mode"), label);
+        setText(document.getElementById("shift-pill-time"), timeText);
+        const sinceEl = pill.querySelector(".shift-pill-since");
+        if (sinceEl) sinceEl.hidden = !timeText;
+        pill.setAttribute(
+          "aria-label",
+          live
+            ? `Goal ${goalText}. ${label}${timeText ? ` since ${timeText}` : ""}. Open the shift timeline`
+            : `Goal ${goalText}. Open goals`,
+        );
+      }
+
+      function onShiftPillClick() {
+        if (state.loginTimestamp) {
+          openTimelineModal();
+          return;
+        }
+        /* No shift: the goal is the only thing on the pill, and the sheet
+           is where it is changed. */
+        const shell = window.MobileShell;
+        if (shell && shell.active) shell.openSheet();
+      }
+
+      /* ── The timeline dialog ───────────────────────────────────────────
+
+         The running shift's timeline, or a filed shift's from the Logbook.
+         A dialog on the desktop; the phone's layout makes it a sheet. */
+      let timelineLogId = null;
+      let _timelineRenderKey = "";
+
+      function timelineModalEl() {
+        return document.getElementById("timeline-modal");
+      }
+
+      function isTimelineOpen() {
+        const el = timelineModalEl();
+        return !!el && el.style.display === "flex";
+      }
+
+      function openTimelineModal(logId) {
+        timelineLogId = logId || null;
+        if (!timelineLogId && !state.loginTimestamp) {
+          showAppToast("No shift is running", "warning");
+          return;
+        }
+        if (
+          timelineLogId &&
+          !getLogs().some((l) => l && l.id === timelineLogId)
+        ) {
+          timelineLogId = null;
+          return;
+        }
+        _timelineRenderKey = "";
+        renderTimelineModal();
+        const el = timelineModalEl();
+        if (el) el.style.display = "flex";
+        const list = document.getElementById("timeline-list");
+        /* The running shift opens at its present; a filed one at its start. */
+        if (list) list.scrollTop = timelineLogId ? 0 : list.scrollHeight;
+      }
+
+      function closeTimelineModal() {
+        const el = timelineModalEl();
+        if (el) el.style.display = "none";
+        timelineLogId = null;
+        _timelineRenderKey = "";
+      }
+
+      /* "+1d" beside a time that fell on a later day than the first row. */
+      function timelineDayTag(ms, firstMs, zone) {
+        const a = TimeZones.parseKey(TimeZones.dateKey(firstMs, zone));
+        const b = TimeZones.parseKey(TimeZones.dateKey(ms, zone));
+        if (!a || !b) return "";
+        const diff = Math.round(
+          (Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) /
+            86400000,
+        );
+        return diff > 0 ? `+${diff}d` : "";
+      }
+
+      /* The rows as markup. Every string that came from a record or the
+         wire goes through escapeHTML: a device label is user-typed text. */
+      function timelineRowsHTML(rows, ctx) {
+        const zone = ctx.zone;
+        const firstMs = rows.length ? rows[0].t : 0;
+        let rail = "none";
+        const out = [];
+        for (let i = 0; i < rows.length; i++) {
+          const r = rows[i];
+          let tone;
+          if (r.kind === "mode") {
+            tone = r.mode;
+            rail = r.mode;
+          } else if (r.kind === "end") {
+            tone = "end";
+            rail = "none";
+          } else if (r.kind === "start") {
+            tone = "start";
+            rail = "none";
+          } else {
+            tone = "note";
+            if (r.live) rail = "none";
+          }
+          /* A pause discarded ends the segment it interrupted. */
+          if (r.kind === "note" && /not counted$/.test(r.title)) rail = "none";
+          const day = timelineDayTag(r.t, firstMs, zone);
+          const dur =
+            (r.kind === "mode" || r.kind === "start") && Number.isFinite(r.sec)
+              ? timelineSpan(r.sec)
+              : "";
+          let action = "";
+          if (
+            ctx.live &&
+            r.live &&
+            ctx.mayFix &&
+            r.mode === state.currentMode
+          ) {
+            action =
+              r.mode === "break"
+                ? `<div class="tl-fix"><span>Back at your desk and forgot to press Work?</span><button type="button" class="btn-info-outline" onclick="openTimelineFix()">I was back at…</button></div>`
+                : `<button type="button" class="tl-link" onclick="openTimelineFix()">Went on break earlier and forgot to press Break?</button>`;
+          }
+          out.push(
+            `<div class="tl-row tl-${tone} rail-${rail}${r.live ? " is-live" : ""}" role="listitem">` +
+              `<span class="tl-time">${escapeHTML(timelineClock(r.t, zone))}${day ? `<small class="tl-day">${day}</small>` : ""}</span>` +
+              `<span class="tl-node" aria-hidden="true"><i></i></span>` +
+              `<div class="tl-body"><div class="tl-head"><span class="tl-title">${escapeHTML(r.title)}</span>` +
+              (r.live && r.kind === "mode"
+                ? `<span class="tl-live">Running</span>`
+                : "") +
+              (dur ? `<span class="tl-dur">${dur}</span>` : "") +
+              `</div>` +
+              (r.sub ? `<div class="tl-sub">${escapeHTML(r.sub)}</div>` : "") +
+              action +
+              `</div></div>`,
+          );
+        }
+        return out.join("");
+      }
+
+      function mayFixSession() {
+        return !(window.SessionLease && !SessionLease.mayWriteSession);
+      }
+
+      /* Called on open, and on every tick while open: it rebuilds only when
+         something it shows has moved, which for a running shift is once a
+         minute. */
+      function renderTimelineModal() {
+        const live = !timelineLogId;
+        let events;
+        let zone;
+        let loginMs;
+        let endMs;
+        let workSec;
+        let breakSec;
+        let title;
+        let log = null;
+        if (live) {
+          if (!state.loginTimestamp) {
+            closeTimelineModal();
+            return;
+          }
+          events = shiftEventList();
+          zone = getWorkZone();
+          loginMs = state.loginTimestamp;
+          workSec = getCurrentWorkSeconds();
+          breakSec = getCurrentBreakSeconds();
+          title = "Shift Timeline";
+        } else {
+          log = getLogs().find((l) => l && l.id === timelineLogId);
+          if (!log) {
+            closeTimelineModal();
+            return;
+          }
+          events = Array.isArray(log.events) ? log.events : [];
+          zone = log.tz || getWorkZone();
+          loginMs = Number.isFinite(log.loginEpochMs) ? log.loginEpochMs : null;
+          endMs = Number.isFinite(log.logoutEpochMs) ? log.logoutEpochMs : null;
+          workSec = log.workSec;
+          breakSec = log.breakSec;
+          title = `Timeline · ${formatDateKey(log.date, "weekday")}`;
+        }
+        const nowMs = Date.now();
+        const mayFix = live && mayFixSession() && !state.idleLock;
+        const key = [
+          live ? "live" : timelineLogId,
+          events.length,
+          live ? Math.floor(nowMs / 60000) : log.lastModified,
+          live ? state.currentMode : "",
+          live ? !!state.idleLock : "",
+          Math.floor((workSec || 0) / 60),
+          Math.floor((breakSec || 0) / 60),
+          zone,
+          clockFormat(),
+          mayFix,
+        ].join("|");
+        if (key === _timelineRenderKey) return;
+        _timelineRenderKey = key;
+
+        const rows = buildTimelineRows(events, {
+          live,
+          nowMs,
+          loginMs,
+          endMs,
+          zone,
+          pausedAt: live && state.idleLock ? state.idleStart : null,
+        });
+
+        setText(document.getElementById("timeline-title"), title);
+        const summary = document.getElementById("timeline-summary");
+        if (summary) {
+          summary.innerHTML =
+            `<div><span>Production</span><b>${timelineSpan(workSec)}</b></div>` +
+            `<div><span>Break</span><b>${timelineSpan(breakSec)}</b></div>` +
+            `<div><span>Started</span><b>${escapeHTML(timelineClock(loginMs, zone))}</b></div>`;
+        }
+        const list = document.getElementById("timeline-list");
+        if (list) {
+          const atEnd =
+            list.scrollHeight - list.scrollTop - list.clientHeight < 8;
+          list.innerHTML = rows.length
+            ? timelineRowsHTML(rows, { zone, live, mayFix })
+            : `<p class="tl-empty">No timeline was recorded for this shift. Shifts filed before the timeline existed, and shifts added by hand, don't have one.</p>`;
+          if (live && atEnd) list.scrollTop = list.scrollHeight;
+        }
+        const foot = document.getElementById("timeline-foot");
+        if (foot) {
+          const label = TimeZones.label(
+            zone,
+            loginMs || nowMs,
+            zoneLabelStyle(),
+            zoneNickname(zone),
+          );
+          setText(foot, `Times in work time (${label})`);
+        }
+      }
+
+      /* The End Shift dialog's copy of the running timeline, closed at the
+         moment the dialog opened. Nothing is filed from it. */
+      function renderEodTimeline() {
+        const group = document.getElementById("eod-timeline-group");
+        const box = document.getElementById("eod-timeline");
+        if (!group || !box) return;
+        const list = shiftEventList();
+        if (!list.length) {
+          group.style.display = "none";
+          box.innerHTML = "";
+          return;
+        }
+        const nowMs = Date.now();
+        const zone = getWorkZone();
+        const rows = buildTimelineRows(list, {
+          live: true,
+          nowMs,
+          loginMs: state.loginTimestamp,
+          zone,
+          pausedAt: state.idleLock ? state.idleStart : null,
+        });
+        rows.forEach((r) => (r.live = false));
+        rows.push({ kind: "end", t: nowMs, title: "Ends now", sub: "" });
+        box.innerHTML = timelineRowsHTML(rows, { zone, live: false });
+        group.style.display = "";
+        box.scrollTop = box.scrollHeight;
+      }
+
+      /* ── Fixing a missed press ─────────────────────────────────────────
+
+         "I was back at…" on a break, "I went on break at…" while working.
+         The running segment really began earlier than the press that
+         started it, or the press never came: the time between then and now
+         moves from one timer to the other, the shift carries on in the mode
+         the user was really in, and the timeline records both the corrected
+         start and the correction. Undoable, like Adjust Timer. */
+      let fixCtx = null;
+
+      function fixModalEl() {
+        return document.getElementById("fix-modal");
+      }
+
+      function isPhoneShellActive() {
+        return !!(window.MobileShell && MobileShell.active);
+      }
+
+      function openTimelineFix() {
+        if (!state.loginTimestamp || state.idleLock) return;
+        const from = state.currentMode;
+        if (from !== "work" && from !== "break") return;
+        if (!mayFixSession()) {
+          showAppToast(
+            `This session is running on ${SessionLease.status().ownerLabel}`,
+            "warning",
+          );
+          return;
+        }
+        const since = currentModeSince();
+        const nowMs = Date.now();
+        if (!Number.isFinite(since) || nowMs - since < 60000) {
+          showAppToast(
+            from === "break"
+              ? "This break started less than a minute ago"
+              : "This stretch of work started less than a minute ago",
+            "warning",
+          );
+          return;
+        }
+        fixCtx = {
+          from,
+          to: from === "break" ? "work" : "break",
+          since,
+          at: null,
+        };
+        setText(
+          document.getElementById("fix-title"),
+          fixCtx.to === "work" ? "Back at work at…" : "On break since…",
+        );
+        setText(
+          document.getElementById("fix-time-label"),
+          from === "break"
+            ? `Your break started at ${timelineClock(since)}. When did you get back to work?`
+            : `You've been working since ${timelineClock(since)}. When did your break start?`,
+        );
+        const input = document.getElementById("fix-time");
+        if (input) {
+          input.value = "";
+          input.placeholder = `e.g. ${timelineClock(since + (nowMs - since) / 2)}`;
+        }
+        renderFixChips(nowMs);
+        updateFixPreview();
+        const el = fixModalEl();
+        if (el) el.style.display = "flex";
+        /* A phone would open its keyboard over the quick picks. */
+        if (input && !isPhoneShellActive()) input.focus();
+      }
+
+      function closeTimelineFix() {
+        const el = fixModalEl();
+        if (el) el.style.display = "none";
+        fixCtx = null;
+      }
+
+      /* Up to four times between the segment's start and now, on round
+         minutes, for a tap instead of typing. */
+      function renderFixChips(nowMs) {
+        const box = document.getElementById("fix-chips");
+        if (!box || !fixCtx) return;
+        const span = nowMs - fixCtx.since;
+        const step = span >= 40 * 60000 ? 5 * 60000 : 60000;
+        const picks = [];
+        for (let i = 1; i <= 4; i++) {
+          const raw = fixCtx.since + (span * i) / 5;
+          const t = Math.round(raw / step) * step;
+          if (t <= fixCtx.since || t >= nowMs) continue;
+          if (picks.indexOf(t) === -1) picks.push(t);
+        }
+        box.innerHTML = picks
+          .map(
+            (t) =>
+              `<button type="button" class="fix-chip" data-t="${t}" onclick="pickTimelineFix(${t})">${escapeHTML(timelineClock(t))}</button>`,
+          )
+          .join("");
+      }
+
+      function pickTimelineFix(t) {
+        if (!fixCtx) return;
+        const input = document.getElementById("fix-time");
+        if (input) input.value = timelineClock(t);
+        fixCtx.at = t;
+        updateFixPreview();
+      }
+
+      /* A typed time of day, as the latest instant at or before now with
+         that reading in the work zone. */
+      function fixInstantFromText(text) {
+        const sec = parseTypedClockSeconds(String(text || "").trim());
+        if (sec === null) return null;
+        const zone = getWorkZone();
+        const nowMs = Date.now();
+        const h = Math.floor(sec / 3600) % 24;
+        const mi = Math.floor((sec % 3600) / 60);
+        const ss = sec % 60;
+        for (let back = 0; back <= 1; back++) {
+          const p = TimeZones.parts(nowMs - back * 86400000, zone);
+          const r = TimeZones.wallToInstant(p.y, p.m, p.d, h, mi, ss, zone);
+          if (r && Number.isFinite(r.ms) && r.ms <= nowMs) return r.ms;
+        }
+        return null;
+      }
+
+      function onTimelineFixInput() {
+        if (!fixCtx) return;
+        const input = document.getElementById("fix-time");
+        fixCtx.at = fixInstantFromText(input ? input.value : "");
+        updateFixPreview();
+      }
+
+      /* Tidies what was typed into the way the screen writes times. */
+      function onTimelineFixBlur() {
+        if (!fixCtx || !Number.isFinite(fixCtx.at)) return;
+        const input = document.getElementById("fix-time");
+        if (input) input.value = timelineClock(fixCtx.at);
+      }
+
+      /* Null when the chosen time is usable, else what is wrong with it. */
+      function fixProblem(nowMs) {
+        if (!fixCtx) return "";
+        const input = document.getElementById("fix-time");
+        const typed = input ? input.value.trim() : "";
+        if (!typed) return "";
+        if (!Number.isFinite(fixCtx.at))
+          return "That isn't a time. Try 5:58 PM or 1758.";
+        if (fixCtx.at < fixCtx.since || fixCtx.at > nowMs) {
+          return `Pick a time between ${timelineClock(fixCtx.since)} and now.`;
+        }
+        return null;
+      }
+
+      /* The figures as they would be, worked out the way applyTimelineFix
+         does it. */
+      function fixOutcome(at, nowMs) {
+        const work = getCurrentWorkSeconds();
+        const brk = getCurrentBreakSeconds();
+        const want = Math.max(0, (nowMs - at) / 1000);
+        const moved = Math.min(want, fixCtx.from === "work" ? work : brk);
+        return {
+          moved,
+          work: fixCtx.to === "work" ? work + moved : work - moved,
+          brk: fixCtx.to === "work" ? brk - moved : brk + moved,
+          work0: work,
+          brk0: brk,
+        };
+      }
+
+      function updateFixPreview() {
+        const preview = document.getElementById("fix-preview");
+        const error = document.getElementById("fix-error");
+        const apply = document.getElementById("fix-apply-btn");
+        if (!fixCtx) return;
+        const nowMs = Date.now();
+        const problem = fixProblem(nowMs);
+        setText(error, problem || "");
+        document
+          .querySelectorAll("#fix-chips .fix-chip")
+          .forEach((c) =>
+            c.classList.toggle("is-active", Number(c.dataset.t) === fixCtx.at),
+          );
+        const ok = problem === null;
+        /* The same instant on the device's own clock, when that differs. */
+        const hint = document.getElementById("fix-time-hint");
+        if (hint) {
+          const local = getLocalZone();
+          const tag = ok ? zoneTag(local, fixCtx.at) : "";
+          setText(hint, tag ? `${timelineClock(fixCtx.at, local)} ${tag}` : "");
+        }
+        if (apply) {
+          apply.disabled = !ok;
+          setText(
+            apply,
+            ok
+              ? `Move ${timelineSpan(fixOutcome(fixCtx.at, nowMs).moved)} to ${fixCtx.to === "work" ? "work" : "break"}`
+              : "Apply",
+          );
+        }
+        if (!preview) return;
+        if (!ok) {
+          preview.style.display = "none";
+          preview.innerHTML = "";
+          return;
+        }
+        const o = fixOutcome(fixCtx.at, nowMs);
+        const row = (a, b) =>
+          `<div class="modal-detail-row"><span>${a}</span><span>${b}</span></div>`;
+        preview.innerHTML =
+          row(
+            `${fixCtx.from === "break" ? "Break" : "Work"} ${escapeHTML(timelineClock(fixCtx.since))} → ${escapeHTML(timelineClock(fixCtx.at))}`,
+            timelineSpan((fixCtx.at - fixCtx.since) / 1000),
+          ) +
+          row(
+            "Production",
+            `${timelineSpan(o.work0)} → <span class="${fixCtx.to === "work" ? "fix-up" : "fix-down"}">${timelineSpan(o.work)}</span>`,
+          ) +
+          row(
+            "Break",
+            `${timelineSpan(o.brk0)} → <span class="${fixCtx.to === "work" ? "fix-down" : "fix-up"}">${timelineSpan(o.brk)}</span>`,
+          ) +
+          row(
+            "Then",
+            `${fixCtx.to === "work" ? "Working" : "On break"} since ${escapeHTML(timelineClock(fixCtx.at))}`,
+          );
+        preview.style.display = "";
+      }
+
+      function applyTimelineFix() {
+        if (!fixCtx) return;
+        const nowWall = Date.now();
+        if (fixProblem(nowWall) !== null) {
+          updateFixPreview();
+          return;
+        }
+        /* The shift moved on while the dialog was open. */
+        if (
+          !state.loginTimestamp ||
+          state.idleLock ||
+          state.currentMode !== fixCtx.from ||
+          !mayFixSession()
+        ) {
+          closeTimelineFix();
+          showAppToast("The shift changed. Try again.", "warning");
+          return;
+        }
+        const { from, to } = fixCtx;
+        const at = Math.min(fixCtx.at, nowWall);
+
+        lastFixStateBackup = JSON.parse(JSON.stringify(state));
+
+        /* Bank the running segment, the way switchMode does, then move the
+           part of it that really belonged to the other timer. */
+        const elapsed = getActiveSegmentSeconds();
+        if (from === "work") {
+          state.workAccumulated = (state.workAccumulated || 0) + elapsed;
+        } else {
+          state.breakAccumulated = (state.breakAccumulated || 0) + elapsed;
+        }
+        const want = Math.max(0, (nowWall - at) / 1000);
+        const bank =
+          from === "work" ? state.workAccumulated : state.breakAccumulated;
+        const moved = Math.min(want, bank);
+        if (from === "work") {
+          state.workAccumulated = bank - moved;
+          state.breakAccumulated = (state.breakAccumulated || 0) + moved;
+        } else {
+          state.breakAccumulated = bank - moved;
+          state.workAccumulated = (state.workAccumulated || 0) + moved;
+        }
+        state.currentMode = to;
+        setSessionAnchor(nowWall);
+        delete state.sessionMirrored;
+        state.breakNudgeSnooze = null;
+        _syncAdjustPopupContext();
+
+        logShiftEvent({ t: at, k: to, x: 1 });
+        logShiftEvent({
+          t: nowWall,
+          k: "fix",
+          m: to,
+          a: at,
+          s: Math.round(moved),
+        });
+
+        saveState(true);
+        closeTimelineFix();
+        renderStaticUI();
+        renderTimersOnly();
+        updateLiveWeeklySummary(true);
+        insightsCacheKey = null;
+        renderInsights();
+        _timelineRenderKey = "";
+        if (isTimelineOpen()) renderTimelineModal();
+
+        showUndoableToast(
+          `Moved ${timelineSpan(moved)} to ${to === "work" ? "production" : "break"}`,
+          undoTimelineFix,
+          "success",
+          "fix-undo-btn",
+        );
+      }
+
+      function undoTimelineFix() {
+        const backup = lastFixStateBackup;
+        lastFixStateBackup = null;
+        if (!backup) return;
+        /* Only onto the shift it was taken from. */
+        if (
+          backup.sessionIdWire !== state.sessionIdWire ||
+          backup.activeDate !== state.activeDate
+        ) {
+          showAppToast(
+            "That shift has moved on, so it can't be undone",
+            "warning",
+          );
+          return;
+        }
+        state = backup;
+        saveState(true);
+        renderStaticUI();
+        renderTimersOnly();
+        updateLiveWeeklySummary(true);
+        insightsCacheKey = null;
+        renderInsights();
+        _timelineRenderKey = "";
+        if (isTimelineOpen()) renderTimelineModal();
+        const toast = DOM.appToast;
+        if (toast) toast.classList.remove("toast-visible");
+        showAppToast("Correction undone", "success");
+      }
+
+      /* ── The break reminder ────────────────────────────────────────────
+
+         Once a break has run past the limit, a banner says so and offers
+         the fix. Nothing can reach a closed web app without a push server,
+         so it shows when the app is next on screen; "Still on break" puts
+         it away for another full limit. Only the device driving the session
+         asks. */
+      function breakNudgeLimitMs() {
+        const m = Number(state.breakNudgeMinutes);
+        return (Number.isFinite(m) && m > 0 ? m : 15) * 60000;
+      }
+
+      let _breakNudgeShown = false;
+      function renderBreakNudge(nowMs) {
+        const el = document.getElementById("break-nudge");
+        if (!el) return;
+        const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+        let show = false;
+        let since = null;
+        if (
+          state.breakNudgeEnabled !== false &&
+          state.loginTimestamp &&
+          state.currentMode === "break" &&
+          !state.idleLock &&
+          mayFixSession()
+        ) {
+          since = currentModeSince();
+          if (Number.isFinite(since) && now - since >= breakNudgeLimitMs()) {
+            const z = state.breakNudgeSnooze;
+            show = !(z && z.t === since && now < z.until);
+          }
+        }
+        if (show) {
+          setText(
+            document.getElementById("break-nudge-title"),
+            `On break for ${timelineSpan((now - since) / 1000)}`,
+          );
+          setText(
+            document.getElementById("break-nudge-body"),
+            `Your break started at ${timelineClock(since)}. If you went back to work and forgot to press Work, fix it here.`,
+          );
+        }
+        if (show !== _breakNudgeShown) {
+          _breakNudgeShown = show;
+          el.classList.toggle("is-visible", show);
+        }
+      }
+
+      function snoozeBreakNudge() {
+        const since = currentModeSince();
+        if (Number.isFinite(since)) {
+          state.breakNudgeSnooze = {
+            t: since,
+            until: Date.now() + breakNudgeLimitMs(),
+          };
+          saveState();
+        }
+        renderBreakNudge(Date.now());
+      }
+
+      window.onBreakNudgeToggleChange = function () {
+        const box = document.getElementById("break-nudge-toggle");
+        if (!box) return;
+        state.breakNudgeEnabled = box.checked;
+        const row = document.getElementById("break-nudge-range-container");
+        if (row) row.style.display = box.checked ? "flex" : "none";
+        saveState();
+        renderBreakNudge(Date.now());
+      };
+
+      function breakNudgeText(mins) {
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return h > 0 ? `${h}h ${m}m` : `${m}m`;
+      }
+
+      window.onBreakNudgeInputBlur = function (val) {
+        const input = document.getElementById("break-nudge-input");
+        const current = Number.isFinite(state.breakNudgeMinutes)
+          ? state.breakNudgeMinutes
+          : 15;
+        if (!String(val || "").trim()) {
+          if (input) input.value = breakNudgeText(current);
+          return;
+        }
+        const parsed = parseGoalTimeStr(val, "m");
+        const total = Math.round(parsed.hh * 60 + parsed.mm);
+        state.breakNudgeMinutes = Math.min(Math.max(total || 1, 1), 1440);
+        if (input) input.value = breakNudgeText(state.breakNudgeMinutes);
+        saveState();
+        renderBreakNudge(Date.now());
+      };
+
+      function syncBreakNudgeSettingsUI() {
+        const on = state.breakNudgeEnabled !== false;
+        const box = document.getElementById("break-nudge-toggle");
+        const row = document.getElementById("break-nudge-range-container");
+        const input = document.getElementById("break-nudge-input");
+        if (box) box.checked = on;
+        if (row) row.style.display = on ? "flex" : "none";
+        if (input) {
+          input.value = breakNudgeText(
+            Number.isFinite(state.breakNudgeMinutes)
+              ? state.breakNudgeMinutes
+              : 15,
+          );
+        }
+      }
+
+      /* Everything here that changes with the clock, once per render. */
+      function renderShiftChrome(nowMs) {
+        renderShiftPill();
+        renderBreakNudge(nowMs);
+        if (isTimelineOpen()) renderTimelineModal();
       }
 
       /*==========================================================================
@@ -34632,6 +36829,7 @@
         }
 
         // --- Adjust button: (No longer syncs state dynamically) ---
+        renderShiftPill();
       }
 
       let lastWeeklySummaryCheckMin = -1;
@@ -34856,6 +37054,7 @@
             );
           }
         }
+        renderShiftChrome(nowMs);
       }
 
       /* The Insights card's headline, in every view: what was worked, to
@@ -35158,6 +37357,11 @@
               : 0;
         const sessionDiff = workSeconds - uiGoalSec;
         const sessionScale = sessionPercent / 100;
+        renderShiftPillGoal(
+          uiGoalSec,
+          sessionPercent >= 100 && !noSessionGoal,
+          noSessionGoal,
+        );
 
         const dailyPercent =
           anchorGoalSec > 0
@@ -35474,6 +37678,7 @@
             ? "flex"
             : "none";
         }
+        renderEodTimeline();
         DOM.submitModal.style.display = "flex";
       }
 
@@ -35705,6 +37910,12 @@
           dayGoal: goal,
           lastModified: Date.now(),
         };
+        /* The part of the timeline before the boundary. The rollover hands
+           the rest to the new day (carryShiftEventsPast). */
+        const filedEvents = shiftEventsForRecord(logoutInstant, {
+          v: "midnight",
+        });
+        if (filedEvents) entry.events = filedEvents;
 
         entry.searchStr =
           `${displayDate} ${dateStr} ${loginTime} ${logoutTime} Auto-submitted (Midnight Reset)${zoneSearchTerms(entry)}`.toLowerCase();
@@ -36024,6 +38235,9 @@
           dayGoal: goal,
           lastModified: Date.now(),
         };
+        /* The shift's timeline goes with it, closed at the logout. */
+        const filedEvents = shiftEventsForRecord(logoutTimestamp);
+        if (filedEvents) entry.events = filedEvents;
 
         entry.searchStr =
           `${displayDate} ${entryDate} ${loginTime} ${logoutTime} ${forceNotes}${zoneSearchTerms(entry)}`.toLowerCase();
@@ -36235,6 +38449,11 @@
           0,
           (resolutionTime - state.idleStart) / 1000,
         );
+        /* Read before the answer below moves any of them. */
+        const pauseStart = state.idleStart;
+        const pauseKind = state.idleType || "inactivity";
+        const pausedMode = state.preIdleMode;
+        const hadShift = !!state.loginTimestamp;
 
         if (choice === "work") {
           state.workAccumulated =
@@ -36299,8 +38518,35 @@
           setText(DOM.idleCurrentTime.previousElementSibling, "Current Time");
         }
 
+        /* The answer is one entry on the timeline, at the pause's start,
+           rather than a press of whatever button it resumes. A shift that the
+           answer itself began, or that a discard ended, starts a new one. */
+        const sameShift = hadShift && !!state.loginTimestamp;
+        if (!sameShift) state.shiftEvents = [];
+        const resumes =
+          targetMode === "work" || targetMode === "break" ? targetMode : null;
+
         // USE THE CAPTURED MODE
-        switchMode(targetMode);
+        switchMode(targetMode, { silent: true });
+
+        if (state.loginTimestamp && Number.isFinite(pauseStart)) {
+          if (sameShift || choice !== "discard") {
+            logShiftEvent({
+              t: pauseStart,
+              k: "idle",
+              /* A discarded pause ends at the answer: the resumed segment is
+                 anchored there (below). */
+              u: choice === "discard" ? nowWall : resolutionTime,
+              c: choice,
+              y: pauseKind,
+              p: pausedMode || null,
+              r: resumes,
+            });
+          } else if (resumes) {
+            /* A discard that let the shift go: what follows is a new start. */
+            logShiftEvent({ t: nowWall, k: resumes });
+          }
+        }
 
         if (state.sessionAnchorWall) {
           /* Where the resumed segment starts depends on what the user just
@@ -36343,6 +38589,14 @@
         const previousGoalAutopopulate = isFactoryReset
           ? true
           : state.goalAutopopulateEnabled;
+        lastFixStateBackup = null;
+        const previousBreakNudge = isFactoryReset
+          ? true
+          : state.breakNudgeEnabled !== false;
+        const previousBreakNudgeMinutes =
+          !isFactoryReset && Number.isFinite(state.breakNudgeMinutes)
+            ? state.breakNudgeMinutes
+            : 15;
         /* Days a failed save held back belong to no session: they outlive
            this one until they are filed (see fileOrKeepShift). */
         const previousUnfiled =
@@ -36391,10 +38645,13 @@
             previousGoalAutopopulate !== undefined
               ? previousGoalAutopopulate
               : true,
+          breakNudgeEnabled: previousBreakNudge,
+          breakNudgeMinutes: previousBreakNudgeMinutes,
           lastHeartbeatWall: null,
           tabHiddenAt: null,
           notes: "", // Reset notes on new session
           shiftStartGoalSec: null, // Clear shift goal on session reset
+          shiftEvents: [], // A new session has no timeline yet
         };
         if (previousUnfiled) state.unfiledShifts = previousUnfiled;
         lastActivity = Date.now();
@@ -36523,6 +38780,7 @@
               </div>
               <div class="icon-actions">
                 <button class="log-note-btn icon-btn" aria-label="View Note">${SVGs.note}</button>
+                <button class="log-timeline-btn icon-btn" aria-label="Shift Timeline">${SVGs.timeline}</button>
                 <button class="log-copy-btn icon-btn" data-action="copy" aria-label="Copy Log">${SVGs.copy}</button>
                 <button class="log-edit-btn icon-btn" data-action="edit" aria-label="Edit Times">${SVGs.edit}</button>
                 <button class="log-delete-btn icon-btn danger-text" data-action="delete" aria-label="Delete Shift">${SVGs.trash}</button>
@@ -36560,6 +38818,7 @@
           breakText: div.querySelector(".log-break-text"),
           summaryBadge: div.querySelector(".log-day-summary-badge"),
           noteBtn: div.querySelector(".log-note-btn"),
+          timelineBtn: div.querySelector(".log-timeline-btn"),
           copyBtn: div.querySelector(".log-copy-btn"),
           editBtn: div.querySelector(".log-edit-btn"),
           deleteBtn: div.querySelector(".log-delete-btn"),
@@ -36639,6 +38898,8 @@
             const logs = getLogs();
             const log = logs.find((l) => l.id === logId);
             if (log && log.notes) openNoteModal(log.notes, log.id);
+          } else if (action === "timeline") {
+            openTimelineModal(logId);
           }
           return;
         }
@@ -38468,7 +40729,7 @@
               : false;
 
             const isMultiSelected = logSelectMode && selectedLogIds.has(log.id);
-            const rowKey = `${log.id}|${isSelected}|${isMultiSelected}|${log.date}|${log.login}|${log.logout}|${log.dayGoal}|${log.workSec}|${log.breakSec}|${isLogOver(log) ? "OVER" : "UNDER"}|${log.notes || ""}|${dtString}|${log.isLeaveRecord ? "LEAVE" : "WORK"}|${log.leaveType || ""}|${isWorkedLeave ? "WL" : ""}|${log.tz || ""}|${log.loginEpochMs}|${log.logoutEpochMs}|${zoneKey}|${weekKey}`;
+            const rowKey = `${log.id}|${isSelected}|${isMultiSelected}|${log.date}|${log.login}|${log.logout}|${log.dayGoal}|${log.workSec}|${log.breakSec}|${isLogOver(log) ? "OVER" : "UNDER"}|${log.notes || ""}|${dtString}|${log.isLeaveRecord ? "LEAVE" : "WORK"}|${log.leaveType || ""}|${isWorkedLeave ? "WL" : ""}|${log.tz || ""}|${log.loginEpochMs}|${log.logoutEpochMs}|${zoneKey}|${weekKey}|${Array.isArray(log.events) ? log.events.length : 0}`;
             if (child._rowKey !== rowKey) {
               if (child._logId !== log.id) {
                 child.style.transition = "none";
@@ -38515,6 +40776,7 @@
                 dom.contextBadgeRight.style.display = "none";
 
                 dom.noteBtn.style.display = "none";
+                dom.timelineBtn.style.display = "none";
                 dom.copyBtn.style.display = "none";
                 dom.editBtn.style.display = "none";
                 dom.deleteBtn.style.display = "none";
@@ -38593,6 +40855,7 @@
                 dom.diffText.className = "log-diff-text";
 
                 dom.noteBtn.style.display = "flex";
+                dom.timelineBtn.style.display = "flex";
                 dom.copyBtn.style.display = "flex";
                 dom.editBtn.style.display = "flex";
                 dom.deleteBtn.style.display = "flex";
@@ -38601,6 +40864,26 @@
                 dom.copyBtn.dataset.id = log.id;
                 dom.editBtn.dataset.id = log.id;
                 dom.deleteBtn.dataset.id = log.id;
+
+                /* Shifts filed before the timeline, and ones added by hand,
+                   have none: the button stays, dimmed, like the note's. */
+                const hasTimeline =
+                  Array.isArray(log.events) && log.events.length > 0;
+                dom.timelineBtn.dataset.id = log.id;
+                if (hasTimeline) {
+                  dom.timelineBtn.className =
+                    "log-timeline-btn icon-btn timeline-active";
+                  dom.timelineBtn.dataset.action = "timeline";
+                  dom.timelineBtn.removeAttribute("disabled");
+                  dom.timelineBtn.style.opacity = "1";
+                  dom.timelineBtn.style.cursor = "pointer";
+                } else {
+                  dom.timelineBtn.className = "log-timeline-btn icon-btn";
+                  dom.timelineBtn.removeAttribute("data-action");
+                  dom.timelineBtn.setAttribute("disabled", "true");
+                  dom.timelineBtn.style.opacity = "0.3";
+                  dom.timelineBtn.style.cursor = "not-allowed";
+                }
 
                 const hasNote = !!log.notes;
                 if (hasNote) {
@@ -41186,6 +43469,20 @@
               log.lastModified = nextStamp(logBackup.lastModified);
               log.searchStr =
                 `${log.displayDate} ${log.date} ${newLogin} ${newLogout} ${log.notes || ""}${zoneSearchTerms(log)}`.toLowerCase();
+              /* A shift with a timeline keeps it as it was recorded, and the
+                 edit goes on the end of it: the list stays a record of what
+                 happened rather than being rewritten to agree. A new array,
+                 so the backup above still holds the old one. */
+              if (Array.isArray(logBackup.events)) {
+                const changes = timelineEditChanges(logBackup, log);
+                if (changes) {
+                  log.events = cleanShiftEvents(
+                    logBackup.events.concat([
+                      { t: Date.now(), k: "edit", c: changes },
+                    ]),
+                  );
+                }
+              }
 
               logs.sort(
                 (a, b) =>
@@ -41750,6 +44047,21 @@
             return "idleTrackingEnabled must be a boolean.";
           }
           if (
+            data.state.breakNudgeEnabled !== undefined &&
+            typeof data.state.breakNudgeEnabled !== "boolean"
+          ) {
+            return "breakNudgeEnabled must be a boolean.";
+          }
+          if (
+            data.state.breakNudgeMinutes !== undefined &&
+            (typeof data.state.breakNudgeMinutes !== "number" ||
+              !isFinite(data.state.breakNudgeMinutes) ||
+              data.state.breakNudgeMinutes < 1 ||
+              data.state.breakNudgeMinutes > 1440)
+          ) {
+            return "breakNudgeMinutes must be a number between 1 and 1440.";
+          }
+          if (
             data.state.autoEmailEnabled !== undefined &&
             typeof data.state.autoEmailEnabled !== "boolean"
           ) {
@@ -42172,6 +44484,14 @@
             }
             if (typeof data.state.goalAutopopulateEnabled === "boolean") {
               state.goalAutopopulateEnabled = data.state.goalAutopopulateEnabled;
+            }
+            if (typeof data.state.breakNudgeEnabled === "boolean") {
+              state.breakNudgeEnabled = data.state.breakNudgeEnabled;
+            }
+            if (Number.isFinite(data.state.breakNudgeMinutes)) {
+              state.breakNudgeMinutes = Math.round(
+                data.state.breakNudgeMinutes,
+              );
             }
             saveState(true);
           }
@@ -43699,6 +46019,7 @@
                 }
                 state.workAccumulated = 0;
                 state.breakAccumulated = 0;
+                carryShiftEventsPast(midnightMs, null);
                 state.activeDate = TimeZones.keyFromYMD(
                   parsedActive.y,
                   parsedActive.m,
@@ -43763,6 +46084,13 @@
               state.workAccumulated = 0;
               state.breakAccumulated = 0;
               state.activeDate = nextWorkDate;
+              /* The new day's timeline starts at the boundary, in the mode the
+                 shift was in. A paused shift carries none: its answer, when it
+                 comes, records itself. */
+              carryShiftEventsPast(
+                midnightMs,
+                state.idleLock ? null : activeMode,
+              );
 
               // Adjust anchors for the loop's next iteration (or continuation)
               // Preserves all other state properties (settings, notes) intact.
@@ -44155,6 +46483,8 @@
         "zone-picker-modal",
         "zone-labels-modal",
         "zone-notice-modal",
+        "timeline-modal",
+        "fix-modal",
       ]);
 
       function isModalVisible(el) {
@@ -44453,6 +46783,8 @@
         /* Escape is a dismissal like OK: the notice has said what it came
            to say. */
         "zone-notice-modal": () => dismissZoneNotice(),
+        "timeline-modal": () => closeTimelineModal(),
+        "fix-modal": () => closeTimelineFix(),
       });
 
       /* Dismisses only the dialog on top, so Escape inside a nested dialog does
@@ -44545,6 +46877,10 @@
               saveAddLeaveTypeModal();
             } else if (modalId === "help-modal") {
               closeHelpModal();
+            } else if (modalId === "timeline-modal") {
+              closeTimelineModal();
+            } else if (modalId === "fix-modal") {
+              applyTimelineFix();
             }
             return;
           }
@@ -44621,6 +46957,19 @@
         if (e.key === "?") {
           e.preventDefault();
           openHelpModal();
+        }
+
+        // L opens the running shift's timeline
+        if (
+          !e.altKey &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          e.key.toLowerCase() === "l" &&
+          state.loginTimestamp &&
+          !getVisibleModal()
+        ) {
+          e.preventDefault();
+          openTimelineModal();
         }
 
         // Quick tab switches
@@ -45254,6 +47603,21 @@
             // Mode is null (should not happen given the guard above, but be safe)
             showAppToast("No active timer to adjust", "warning");
             return false;
+          }
+
+          /* What actually changed, after the caps above. */
+          const appliedSec = isAdd
+            ? totalSec
+            : -(targetMode === "work"
+                ? actualSubtractedWorkVal
+                : actualSubtractedBreakVal);
+          if (appliedSec !== 0 && state.loginTimestamp) {
+            logShiftEvent({
+              t: nowWall,
+              k: "adjust",
+              m: targetMode,
+              s: Math.round(appliedSec),
+            });
           }
 
           // --- Persist and re-render ---
@@ -46771,6 +49135,7 @@
         if (sliderContainer) {
           sliderContainer.style.display = isIdleEnabled ? "flex" : "none";
         }
+        syncBreakNudgeSettingsUI();
 
         // Sync auto-backup toggle
         const autoBackupCheckbox = DOM.autoBackupToggle;
@@ -52195,6 +54560,8 @@
           /* Continuous tab ticking is no longer a setting: a desktop's title
              always keeps time, and a phone's or a tablet's never does. */
           delete state.continuousTabTickingEnabled;
+          /* Whatever was stored, the timeline is a clean list from here. */
+          state.shiftEvents = cleanShiftEvents(state.shiftEvents);
 
           // Backward compatibility migration:
           if (
@@ -52351,6 +54718,10 @@
             "Idle Lock: Pauses tracking automatically when keyboard/mouse are inactive beyond the threshold.",
           "idle-input-box":
             "Idle Threshold: Configures the exact amount of inactivity required to trigger the idle lock.",
+          "break-nudge-toggle":
+            "Break Reminder: Shows a banner when a break runs past the limit, with a one-tap fix if you went back to work and forgot to press Work.",
+          "break-nudge-input":
+            "Break Reminder Limit: How long a break can run before the reminder shows. Accepts 15, 15m or 1h 30m.",
           "auto-backup-toggle":
             "Auto-Backup: Automatically downloads a secure JSON backup file when your shift is submitted.",
           "auto-email-toggle":
@@ -52417,6 +54788,14 @@
         bindHover("weekly-goal-hours", DOM.weeklyGoalHours);
         bindHover("idle-toggle", DOM.idleToggle);
         bindHover("idle-input-box", DOM.idleInputBox);
+        bindHover(
+          "break-nudge-toggle",
+          document.getElementById("break-nudge-toggle"),
+        );
+        bindHover(
+          "break-nudge-input",
+          document.getElementById("break-nudge-input"),
+        );
         bindHover("auto-backup-toggle", DOM.autoBackupToggle);
         bindHover("auto-email-toggle", DOM.autoEmailToggle);
         bindHover("snapshot-restore-select", DOM.snapshotRestoreSelect);
@@ -52447,6 +54826,7 @@
           "goal-autopopulate-toggle",
           "weekly-goal-hours",
           "idle-toggle",
+          "break-nudge-toggle",
           "auto-backup-toggle",
           "auto-email-toggle",
         ];
@@ -52459,6 +54839,10 @@
            disclosure under the idle toggle, and the snapshot list is a label
            stacked over a dropdown. */
         bindRowHover("idle-slider", DOM.idleRangeContainer);
+        bindRowHover(
+          "break-nudge-input",
+          document.getElementById("break-nudge-range-container"),
+        );
         const snapshotSelect = document.getElementById(
           "snapshot-restore-select",
         );

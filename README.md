@@ -78,6 +78,10 @@ The left half of the screen is the tracker: **Production Time** on top, **Break 
 
 If a timer is wrong because you forgot to press Break or started late, **Adjust Timer** takes amounts like `+15m`, `-5m 30s` or `1.5h`, previews the result, and offers an Undo afterwards.
 
+Every press of Work, Break and End Shift goes on the shift's **timeline**, along with idle answers, Adjust Timer, midnight rollovers, a session moving between devices, and later edits in the Logbook. Tap the pill above the buttons (or press <kbd>L</kbd>) to see it while the shift runs; the End Shift dialog shows it before you file, and each shift in the Logbook keeps its own. If you forgot a press, the timeline's **I was back at…** (on a break) or **I went on break at…** (while working) moves the time to the right timer from the moment you name, with a preview and an Undo. On a phone or tablet the same pill shows today's goal; its dot turns green once the goal is met.
+
+A **break reminder** shows a banner when a break has run past a limit (15 minutes by default, set in Settings), the next time the app is on screen, with the same fix one tap away.
+
 ### A goal that does the arithmetic
 
 The daily goal fills itself in to keep you on pace for your weekly target (40 hours, Monday to Friday, until you change either). On that default a work day is 8 hours, and any difference lands on the next work day: log 10 on Monday and Tuesday asks for 6; log 7 and Tuesday asks for 9. If you'd rather not pay a shortfall back all at once, the work week settings can spread it across the days you have left. Booked leave takes a work day off the weekly total, so the other days are not asked to cover it. You can override the goal at any time from its presets, and once a day's first shift is saved its goal is locked, so changing tomorrow's target never rewrites yesterday.
@@ -186,6 +190,7 @@ Shortcuts are ignored while you type in a field and while the idle prompt is wai
 | <kbd>↑</kbd> / <kbd>↓</kbd>                                 | Move through logbook or task rows                    |
 | <kbd>E</kbd> · <kbd>C</kbd> · <kbd>N</kbd> · <kbd>D</kbd>   | On a highlighted row: edit, copy, read note, delete  |
 | <kbd>Enter</kbd> · <kbd>Esc</kbd>                           | Confirm the open dialog · close the dialog on top    |
+| <kbd>L</kbd>                                                | Open the running shift's timeline                    |
 | <kbd>?</kbd>                                                | Open the guide                                       |
 
 ---
