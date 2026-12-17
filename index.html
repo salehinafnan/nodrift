@@ -737,10 +737,13 @@
            later inherits the house feel instead of picking its own number.
 
            Everything built on these is composited work only -- opacity and
-           transform -- and every one of them is an *entrance*. Nothing here
-           animates on the way out: a dismissal that lingers reads as lag, and
-           on the phone an overlay that outlives its own display change breaks
-           the scrim handoff documented at #m-sheet-backdrop.
+           transform. Entrances take the full duration; exits take
+           --motion-exit, shorter, because a dismissal that lingers reads as
+           lag. Anything on its way out stops taking input on its first frame
+           (see MOTION: EXITS), so a fading layer never swallows the next
+           click, and on the phone a dialog's scrim still leaves in the frame
+           its display changes whenever #m-sheet-backdrop is waiting to take
+           it back.
 
            The reduced-motion block at the end of the sheet is what switches
            all of this off, so no rule below needs its own guard. */
@@ -749,6 +752,12 @@
         /* Panes and dialogs, which travel further and so need longer to
            settle without reading as sluggish. */
         --motion-slow: 0.32s;
+        /* Dismissals: about two thirds of the entrance they undo. */
+        --motion-exit: 0.2s;
+        /* The curve iOS moves its sheets on: quick off the mark, a long
+           gentle settle, no overshoot. Bottom sheets, the tab bar and the
+           phone's tab capsule all travel on it. */
+        --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
         /* Decelerating -- fast to settle, no overshoot. Already the curve on
            .scroll-top-btn and .advanced-filters. */
         --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -10965,7 +10974,7 @@
           -webkit-overflow-scrolling: touch;
           box-sizing: border-box;
           transform: none;
-          animation: m-sheet-rise 0.25s cubic-bezier(0.32, 0.72, 0, 1);
+          animation: m-sheet-rise 0.25s var(--ease-sheet);
         }
 
         #m-sheet #adjust-time-popup,
@@ -11083,15 +11092,19 @@
           -webkit-backdrop-filter: var(--blur-2);
           backdrop-filter: var(--blur-2);
           border: var(--hairline);
-          border-radius: var(--radius-2xl);
+          border-radius: var(--m-tabbar-radius);
           box-shadow: var(--elev-2);
-          padding: 5px;
+          /* Named, because the sliding capsule (see MOTION) is laid out
+             from the same inset and radius the tabs are. */
+          --m-tabbar-pad: 5px;
+          --m-tabbar-radius: var(--radius-2xl);
+          padding: var(--m-tabbar-pad);
           gap: 2px;
           box-sizing: border-box;
           overflow: hidden;
           transition:
-            transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
-            opacity 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+            transform 0.28s var(--ease-sheet),
+            opacity 0.28s var(--ease-sheet);
         }
 
         /* The sheet slides up from the same edge, so the bar gets out of its way. */
@@ -11229,7 +11242,7 @@
           transform: translateY(120%);
           visibility: hidden;
           transition:
-            transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+            transform 0.28s var(--ease-sheet),
             visibility 0s linear 0.28s;
           padding-bottom: calc(
             var(--space-3) + var(--m-safe-bottom) + var(--m-chrome-bleed)
@@ -11311,7 +11324,7 @@
           transform: translateY(0);
           visibility: visible;
           transition:
-            transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+            transform 0.28s var(--ease-sheet),
             visibility 0s linear 0s;
         }
 
@@ -11812,7 +11825,7 @@
           overflow-y: auto;
           overscroll-behavior: contain;
           -webkit-overflow-scrolling: touch;
-          animation: m-sheet-rise 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+          animation: m-sheet-rise 0.3s var(--ease-sheet);
         }
 
         .modal-container::before {
@@ -12517,7 +12530,7 @@
         }
 
         #m-tabbar {
-          padding: 6px;
+          --m-tabbar-pad: 6px;
         }
 
         .m-tab {
@@ -12595,8 +12608,9 @@
         }
 
         #m-tabbar {
-          padding: 4px;
-          border-radius: var(--radius-xl);
+          --m-tabbar-pad: 4px;
+          --m-tabbar-radius: var(--radius-xl);
+          border-radius: var(--m-tabbar-radius);
         }
 
         .m-tab {
@@ -13365,6 +13379,284 @@
 
         .break-nudge-actions {
           margin-top: 0.55rem;
+        }
+      }
+      /* =========================================================================
+          MOTION: EXITS, GESTURES AND CONTINUITY
+
+          The entrances live beside the things they move. This block holds
+          what was missing around them: the way out, the hand-off between two
+          states, and the tab bar's capsule. Opacity and transform only, as
+          everywhere else, and the reduced-motion block switches it all off.
+          ========================================================================= */
+
+      /* Dialogs leave the way they came.
+
+         Every dialog is still shown and hidden by inline `display`, and the
+         modal registry, the focus return and Escape all still read that, so
+         none of them changed. The open-order observer mirrors the inline
+         value onto .is-shown in the same microtask; the rules below key the
+         exit on its absence and transition `display` itself with
+         allow-discrete, which holds the box on screen until the exit ends.
+         A browser without discrete transitions hides in one frame, as
+         before.
+
+         Out of hit-testing from the first frame of the exit, so the fading
+         layer never swallows the click that comes next. */
+      .modal-overlay:not(.is-shown) {
+        pointer-events: none;
+      }
+
+      @media (min-width: 1150px) {
+        /* The heatmap animates its own way out on .is-open (see its rules)
+           and is left to it. */
+        .modal-overlay:not(#heatmap-modal):not(.is-shown) {
+          background-color: transparent;
+          transition:
+            background-color var(--motion-exit) ease,
+            display var(--motion-exit) allow-discrete;
+        }
+
+        .modal-overlay:not(#heatmap-modal):not(.is-shown) > .modal-container {
+          opacity: 0;
+          transform: translate3d(0, 8px, 0) scale(0.98);
+          transition:
+            opacity var(--motion-exit) ease,
+            transform var(--motion-exit) var(--ease-out);
+        }
+      }
+
+      @media (max-width: 1149px) {
+        /* The sheet slides back down the edge it rose from. The scrim fades
+           with it -- except over the Settings & Tools sheet, whose own scrim
+           takes back over in the frame the dialog's display changes (see
+           #m-sheet-backdrop): there the dialog's scrim must leave in that
+           same frame, or the two would stack for the length of the exit.
+
+           !important and a body prefix to outrank the phone layer's
+           `transition: none !important` on .modal-overlay, which is still
+           what keeps every scrim's arrival binary. --m-exit-dur is set by
+           drag-to-dismiss, so a flick finishes at the speed it was thrown. */
+        body .modal-overlay:not(.is-shown) {
+          background-color: transparent;
+          transition:
+            background-color var(--m-exit-dur, 0.26s) ease,
+            display var(--m-exit-dur, 0.26s) allow-discrete !important;
+        }
+
+        body.m-sheet-open .modal-overlay:not(.is-shown) {
+          transition: display var(--m-exit-dur, 0.26s) allow-discrete !important;
+        }
+
+        body .modal-overlay:not(.is-shown) > .modal-container {
+          transform: translate3d(0, 100%, 0) !important;
+          transition: transform var(--m-exit-dur, 0.26s) var(--ease-sheet) !important;
+        }
+
+        /* While a sheet is dragged down, its scrim thins in step with it.
+           --m-drag runs 0 (resting) to 1 (off the screen). Not over the
+           Settings & Tools sheet, whose scrim the dialog is standing in for
+           and must hand back whole. */
+        body:not(.m-sheet-open) .modal-overlay.is-dragging {
+          background-color: color-mix(
+            in srgb,
+            var(--scrim) calc(100% - var(--m-drag, 0) * 100%),
+            transparent
+          );
+        }
+
+        /* A drag let go short of dismissing: the scrim settles back with the
+           sheet instead of snapping. */
+        body .modal-overlay.is-settling {
+          transition: background-color 0.3s ease !important;
+        }
+
+        /* The settings sheet's own drag thins its backdrop the same way;
+           this lets the backdrop follow the finger without lag. */
+        body.m-sheet-dragging #m-sheet-backdrop,
+        body.m-sheet-dragging #m-sheet {
+          transition: none;
+        }
+      }
+
+      /* The break reminder fades back up where it came from. */
+      .break-nudge:not(.is-visible) {
+        opacity: 0;
+        transform: translate(-50%, -6px);
+        pointer-events: none;
+        transition:
+          opacity var(--motion-exit) ease,
+          transform var(--motion-exit) var(--ease-out),
+          display var(--motion-exit) allow-discrete;
+      }
+
+      /* Toasts. They still land with a little overshoot, but from closer
+         in and with less of it, since they turn up often; and they leave by
+         drawing back up into the top edge rather than only fading. */
+      #undo-toast,
+      #sync-toast,
+      #goal-toast,
+      #app-toast {
+        transform: translate3d(-50%, -60%, 0) scale(0.86);
+        transition:
+          transform var(--motion-exit) cubic-bezier(0.4, 0, 1, 1),
+          opacity var(--motion-exit) ease;
+      }
+
+      #undo-toast.toast-visible,
+      #sync-toast.toast-visible,
+      #goal-toast.toast-visible,
+      #app-toast.toast-visible {
+        transition:
+          transform 0.45s cubic-bezier(0.34, 1.2, 0.64, 1),
+          opacity var(--motion-base) ease;
+      }
+
+      /* Goal reached: one soft ring leaves the pill's dot, once. The class
+         is added by renderShiftPillGoal() only when the goal is crossed with
+         the app open, and removed when the ring has gone. */
+      .shift-pill-dot {
+        position: relative;
+      }
+
+      .shift-pill-dot.is-celebrating::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: var(--accent-work);
+        pointer-events: none;
+        animation: goal-ring 0.9s var(--ease-out) forwards;
+      }
+
+      @keyframes goal-ring {
+        from {
+          opacity: 0.5;
+          transform: scale(1);
+        }
+
+        to {
+          opacity: 0;
+          transform: scale(4.5);
+        }
+      }
+
+      /* A theme pick crossfades the whole page (see setThemeDirect). */
+      ::view-transition-old(root),
+      ::view-transition-new(root) {
+        animation-duration: 0.28s;
+        animation-timing-function: ease;
+      }
+
+      @media (max-width: 1149px) {
+        /* The phone tab bar's selection is one capsule that slides from tab
+           to tab, as the desktop's segmented control does, instead of a wash
+           that blinks out on one tab and in on another. Laid out from the
+           bar's own inset and the tabs' equal shares of it, and positioned
+           by --m-tab-index, which the :has() rules below read from
+           aria-selected -- MobileShell.syncPane() is still the only writer.
+           Behind @supports because without :has() the index would rest on
+           the first tab whatever was selected. */
+        @supports selector(:has(*)) {
+          #m-tabbar::before {
+            content: "";
+            position: absolute;
+            top: var(--m-tabbar-pad);
+            bottom: var(--m-tabbar-pad);
+            left: var(--m-tabbar-pad);
+            width: calc((100% - 2 * var(--m-tabbar-pad) - 4 * 2px) / 5);
+            border-radius: calc(var(--m-tabbar-radius) - var(--m-tabbar-pad));
+            background: var(--accent-wash);
+            translate: calc(var(--m-tab-index, 0) * (100% + 2px)) 0;
+            transition:
+              translate var(--motion-slow) var(--ease-sheet),
+              opacity var(--motion-base) ease;
+            pointer-events: none;
+          }
+
+          #m-tabbar:not(:has(> .m-tab[aria-selected="true"]))::before {
+            opacity: 0;
+          }
+
+          #m-tabbar:has(> .m-tab:nth-child(2)[aria-selected="true"]) {
+            --m-tab-index: 1;
+          }
+
+          #m-tabbar:has(> .m-tab:nth-child(3)[aria-selected="true"]) {
+            --m-tab-index: 2;
+          }
+
+          #m-tabbar:has(> .m-tab:nth-child(4)[aria-selected="true"]) {
+            --m-tab-index: 3;
+          }
+
+          #m-tabbar:has(> .m-tab:nth-child(5)[aria-selected="true"]) {
+            --m-tab-index: 4;
+          }
+
+          /* Above the capsule, which is positioned and so would otherwise
+             paint over them. */
+          .m-tab {
+            position: relative;
+          }
+
+          .m-tab[aria-selected="true"] {
+            background: transparent;
+          }
+        }
+
+        /* Panes enter from the side they sit on in the tab bar, so moving
+           right slides the new pane in from the right and moving left from
+           the left. body[data-mdir] is written by MobileShell.setPane() on a
+           real change of pane, and only then; with no direction yet (the
+           first paint) nothing is animated. Each pane's elements restart the
+           animation by re-entering the render tree, exactly as .tab-content
+           always has. */
+        @keyframes m-pane-in-fwd {
+          from {
+            opacity: 0;
+            transform: translate3d(10px, 0, 0);
+          }
+        }
+
+        @keyframes m-pane-in-back {
+          from {
+            opacity: 0;
+            transform: translate3d(-10px, 0, 0);
+          }
+        }
+
+        body[data-mdir="fwd"] .tab-content,
+        body[data-mdir="fwd"][data-mpane="timer"]
+          .main-ui
+          > :not(.status-bar):not(.break-nudge) {
+          animation: m-pane-in-fwd 0.24s var(--ease-out);
+        }
+
+        body[data-mdir="back"] .tab-content,
+        body[data-mdir="back"][data-mpane="timer"]
+          .main-ui
+          > :not(.status-bar):not(.break-nudge) {
+          animation: m-pane-in-back 0.24s var(--ease-out);
+        }
+
+        /* A pane coming in sideways is never something to scroll to. */
+        body[data-mpane="timer"] .main-ui {
+          overflow-x: hidden;
+        }
+      }
+
+      /* The phone's sheet exits above outrank the blanket reduced-motion
+         reset on purpose (they must beat the phone layer's own !important),
+         so they stand down here by name instead: their duration is a
+         variable, and this sets it to the reset's near-zero. */
+      @media (prefers-reduced-motion: reduce) {
+        .modal-overlay {
+          --m-exit-dur: 0.01ms !important;
+        }
+
+        body .modal-overlay.is-settling {
+          transition: none !important;
         }
       }
     </style>
@@ -22347,6 +22639,39 @@
         return !!REDUCED_MOTION_QUERY && REDUCED_MOTION_QUERY.matches;
       }
       window.prefersReducedMotion = prefersReducedMotion;
+
+      /* Motion that has to be started from script -- a change of text, a
+         number that jumps, a row that moves -- rather than by a class or a
+         box entering the render tree. Web Animations, so it runs on the
+         compositor like the stylesheet's own, cancels cleanly when the same
+         element moves again, and leaves no inline style behind when done.
+
+         Off under reduced motion, which the stylesheet's blanket reset cannot
+         reach, and off while the page is hidden, where nobody would see it
+         and a browser may hold it until the page is shown again. Returns the
+         Animation, or null when nothing was played. */
+      function playMotion(el, keyframes, options) {
+        if (!el || typeof el.animate !== "function") return null;
+        if (prefersReducedMotion() || document.hidden) return null;
+        try {
+          return el.animate(keyframes, options);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      /* A short rise-and-fade for a label whose words just changed: the new
+         words come up into place from a little below. */
+      function playTextSwap(el, fromY = "0.45em") {
+        return playMotion(
+          el,
+          [
+            { opacity: 0, transform: `translate3d(0, ${fromY}, 0)` },
+            { opacity: 1, transform: "none" },
+          ],
+          { duration: 260, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+        );
+      }
 
       /* Scroll behaviour for the two panes that reset to the top on demand.
          CSS `scroll-behavior` cannot override a behavior passed to scrollTo(),
@@ -34499,24 +34824,56 @@
       window.setThemeDirect = function (themeName) {
         if (themePreviewTimeout) clearTimeout(themePreviewTimeout);
 
+        const root = document.documentElement;
+        const changes = root.getAttribute("data-theme") !== themeName;
         currentTheme = themeName;
-        syncColorSchemeMeta(currentTheme);
-        document.documentElement.setAttribute("data-theme", currentTheme);
         safeSetLocalStorage(THEME_KEY, currentTheme);
-        renderStaticUI();
-        renderThemeToggle();
 
-        // Dynamically update the heatmap colors if the modal is currently open
-        const heatmapModal = DOM.heatmapModal;
+        const apply = () => {
+          syncColorSchemeMeta(currentTheme);
+          root.setAttribute("data-theme", currentTheme);
+          renderStaticUI();
+          renderThemeToggle();
+
+          // Dynamically update the heatmap colors if the modal is currently open
+          const heatmapModal = DOM.heatmapModal;
+          if (
+            heatmapModal &&
+            heatmapModal.style.display === "flex" &&
+            typeof renderHeatmap === "function"
+          ) {
+            renderHeatmap();
+          }
+
+          reloadForStatusBar();
+        };
+
+        /* A pick that changes what is on screen crossfades the whole page
+           into the new theme (a View Transition; see ::view-transition-old).
+           One that does not -- a desktop pick, which its hover has already
+           previewed -- has nothing to fade, and applies at once, as does any
+           pick under reduced motion or in a browser without the API. The
+           transition runs apply() itself once the old page is captured, a
+           frame from now; should it fail to start, apply() still runs. */
         if (
-          heatmapModal &&
-          heatmapModal.style.display === "flex" &&
-          typeof renderHeatmap === "function"
+          changes &&
+          typeof document.startViewTransition === "function" &&
+          !prefersReducedMotion() &&
+          !document.hidden
         ) {
-          renderHeatmap();
+          try {
+            const transition = document.startViewTransition(apply);
+            /* Skipped (another transition, the page hidden) is not an error:
+               apply() has run regardless. */
+            if (transition && transition.ready) {
+              transition.ready.catch(() => {});
+            }
+            return;
+          } catch (e) {
+            /* Fall through and apply directly. */
+          }
         }
-
-        reloadForStatusBar();
+        apply();
       };
 
       /**
@@ -35939,13 +36296,42 @@
       /* The goal half. Called by updateProgress, which has just worked out
          the same goal for the progress bar, so the two can never disagree:
          the dot goes green exactly when the bar does. */
+      let _shiftPillGoalDrawn = false;
+
+      function celebrateShiftGoal(dot) {
+        if (!dot || prefersReducedMotion() || document.hidden) return;
+        dot.classList.remove("is-celebrating");
+        void dot.offsetWidth; // Restart, should it cross twice in a second.
+        dot.classList.add("is-celebrating");
+        dot.addEventListener(
+          "animationend",
+          () => dot.classList.remove("is-celebrating"),
+          { once: true },
+        );
+      }
+
       function renderShiftPillGoal(goalSec, reached, noGoal) {
         const key = `${goalSec}|${!!reached}|${!!noGoal}`;
         if (key === _shiftPillGoalKey) return;
         _shiftPillGoalKey = key;
         const pill = document.getElementById("shift-pill");
         if (!pill) return;
-        pill.classList.toggle("is-reached", !!reached && !noGoal);
+        const wasReached = pill.classList.contains("is-reached");
+        const isReached = !!reached && !noGoal;
+        pill.classList.toggle("is-reached", isReached);
+        /* Crossed while the app is open: the dot sends out one ring. Not on
+           the first render of a day already past its goal, which arrives
+           here with nothing drawn yet. */
+        if (
+          isReached &&
+          !wasReached &&
+          _shiftPillGoalDrawn &&
+          window.bootCompletedAt &&
+          state.loginTimestamp
+        ) {
+          celebrateShiftGoal(pill.querySelector(".shift-pill-dot"));
+        }
+        _shiftPillGoalDrawn = true;
         setText(
           document.getElementById("shift-pill-goal-value"),
           noGoal ? "None today" : shiftGoalText(goalSec),
@@ -35990,11 +36376,18 @@
         _shiftPillStateKey = key;
 
         pill.classList.toggle("is-live", live);
-        if (pill.dataset.mode !== mode) pill.dataset.mode = mode;
+        const prevMode = pill.dataset.mode;
+        if (prevMode !== mode) pill.dataset.mode = mode;
         setText(document.getElementById("shift-pill-mode"), label);
         setText(document.getElementById("shift-pill-time"), timeText);
         const sinceEl = pill.querySelector(".shift-pill-since");
         if (sinceEl) sinceEl.hidden = !timeText;
+        /* Working becoming On break, and back: the new words rise in. Only
+           between two live states -- a shift starting or ending changes the
+           whole pill, which is its own entrance. */
+        if (prevMode && mode && prevMode !== mode) {
+          playTextSwap(pill.querySelector(".shift-pill-state"), "0.5em");
+        }
         pill.setAttribute(
           "aria-label",
           live
@@ -36740,6 +37133,22 @@
         el.classList.add("is-visible");
       }
 
+      /* A control's icon and word, rewritten only when they change. This is
+         called on every change of state, and rewriting the same markup each
+         time threw the nodes away for nothing. When the face does change on
+         a button already on screen -- Break becoming Work -- the new one
+         rises into place, so the swap reads as the same button changing its
+         mind rather than a different button. */
+      function setButtonFace(btn, face, icon, word) {
+        if (!btn || btn.dataset.face === face) return;
+        const shown = btn.dataset.face !== undefined;
+        btn.dataset.face = face;
+        btn.innerHTML = icon + "<span>" + word + "</span>";
+        if (shown && btn.style.display !== "none") {
+          for (const child of btn.children) playTextSwap(child, "0.35em");
+        }
+      }
+
       function renderStaticUI() {
         const isIdle = !!state.idleLock;
         const hasStarted = !!state.loginTimestamp;
@@ -36776,7 +37185,7 @@
           DOM.startBtn.style.display = "flex";
           DOM.pauseBtn.style.display = "none";
           DOM.submitBtn.style.display = "none";
-          DOM.startBtn.innerHTML = SVGs.play + "<span>Work</span>";
+          setButtonFace(DOM.startBtn, "work", SVGs.play, "Work");
           DOM.startBtn.disabled = isIdle || leased;
         } else {
           DOM.startBtn.style.display = "none";
@@ -36784,10 +37193,10 @@
           DOM.submitBtn.style.display = "flex";
 
           if (mode === "work") {
-            DOM.pauseBtn.innerHTML = SVGs.pause + "<span>Break</span>";
+            setButtonFace(DOM.pauseBtn, "break", SVGs.pause, "Break");
             DOM.pauseBtn.className = "btn-break";
           } else {
-            DOM.pauseBtn.innerHTML = SVGs.play + "<span>Work</span>";
+            setButtonFace(DOM.pauseBtn, "work", SVGs.play, "Work");
             DOM.pauseBtn.className = "btn-work";
           }
 
@@ -36835,6 +37244,53 @@
       let lastWeeklySummaryCheckMin = -1;
       let lastLiveWorkSec = -1;
       let lastLiveBreakSec = -1;
+
+      /* A timer whose figure jumps -- adjusted, corrected from the timeline,
+         or handed over from another device -- rolls its changed digits to
+         the new value once, so a correction is seen to happen rather than
+         passing unnoticed. The ordinary tick never rolls.
+
+         A jump is a change the clock cannot account for: more than a second
+         and a half beyond the time since the figure was last drawn. Measured
+         on the monotonic clock, so a correction to the server clock is not
+         mistaken for one, and only between two draws close together, so a
+         page coming back from the background catching up on its seconds is
+         not either. A reset (-1) never rolls. Returns 1 for a figure that
+         went up, -1 for one that went down, 0 for no roll. */
+      let _timerDrawnAt = 0;
+      function sinceTimersDrawn() {
+        const now = performance.now();
+        const since = now - _timerDrawnAt;
+        _timerDrawnAt = now;
+        return since;
+      }
+
+      function timerJumped(since, prevSec, nextSec) {
+        if (prevSec < 0 || since > 1500) return 0;
+        if (Math.abs(nextSec - prevSec) * 1000 <= since + 1500) return 0;
+        return nextSec > prevSec ? 1 : -1;
+      }
+
+      function drawTimerDigits(digits, parts, roll) {
+        for (let i = 0; i < 3; i++) {
+          if (digits[i].textContent === parts[i]) continue;
+          digits[i].textContent = parts[i];
+          if (!roll) continue;
+          playMotion(
+            digits[i],
+            [
+              { opacity: 0, transform: `translate3d(0, ${roll * 0.32}em, 0)` },
+              { opacity: 1, transform: "none" },
+            ],
+            {
+              duration: 380,
+              delay: i * 40,
+              easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+              fill: "backwards",
+            },
+          );
+        }
+      }
 
       /* Updates the main timer and status clock displays once per second. */
       function renderTimersOnly(nowDate = new Date(getLocalTime())) {
@@ -36979,29 +37435,26 @@
         }
 
         if (!document.hidden) {
+          const sinceDrawn = sinceTimersDrawn();
           const workSecInt = Math.floor(workSeconds);
           if (workSecInt !== _lastWorkSecInt) {
+            const roll = timerJumped(sinceDrawn, _lastWorkSecInt, workSecInt);
             _lastWorkSecInt = workSecInt;
-            const _wParts = formatDuration(workSeconds).split(":");
-            const _wd = DOM.workTimerDigits;
-            if (_wd[0].textContent !== _wParts[0])
-              _wd[0].textContent = _wParts[0];
-            if (_wd[1].textContent !== _wParts[1])
-              _wd[1].textContent = _wParts[1];
-            if (_wd[2].textContent !== _wParts[2])
-              _wd[2].textContent = _wParts[2];
+            drawTimerDigits(
+              DOM.workTimerDigits,
+              formatDuration(workSeconds).split(":"),
+              roll,
+            );
           }
           const breakSecInt = Math.floor(breakSeconds);
           if (breakSecInt !== _lastBreakSecInt) {
+            const roll = timerJumped(sinceDrawn, _lastBreakSecInt, breakSecInt);
             _lastBreakSecInt = breakSecInt;
-            const _bParts = formatDuration(breakSeconds).split(":");
-            const _bd = DOM.breakTimerDigits;
-            if (_bd[0].textContent !== _bParts[0])
-              _bd[0].textContent = _bParts[0];
-            if (_bd[1].textContent !== _bParts[1])
-              _bd[1].textContent = _bParts[1];
-            if (_bd[2].textContent !== _bParts[2])
-              _bd[2].textContent = _bParts[2];
+            drawTimerDigits(
+              DOM.breakTimerDigits,
+              formatDuration(breakSeconds).split(":"),
+              roll,
+            );
           }
           const tickSec = Math.floor(nowMs / 1000);
           if (tickSec !== _lastClockTickSec) {
@@ -40918,9 +41371,71 @@
       /**
        * Pre-calculates virtual boundary frames and triggers visibility updates.
        */
+      /* When the records themselves change -- a shift filed, a record deleted
+         or restored by Undo -- the rows on screen glide to their new places
+         and a row that has just arrived fades in, instead of the list
+         jumping. Scrolling never comes through here, and nor does anything
+         that changes more than a few rows (a new filter, a search), which
+         would only be noise.
+
+         Rows are matched by record id, not by node: the pool hands the
+         same node to a different record as rows shift. Each row's position
+         is its transform, so the glide runs on `translate`, which composes
+         with it instead of fighting it. */
+      function snapshotLogRows() {
+        const pane = DOM.tabLogbook;
+        if (!pane || pane.style.display === "none" || document.hidden) {
+          return null;
+        }
+        if (
+          document.body.dataset.mpane &&
+          document.body.dataset.mpane !== "logbook"
+        ) {
+          return null;
+        }
+        const tops = new Map();
+        for (const node of rowNodesPool) {
+          if (node.style.display !== "none" && node._logId != null) {
+            tops.set(node._logId, node._currentTop);
+          }
+        }
+        return tops.size ? tops : null;
+      }
+
+      function playLogRowChanges(before) {
+        if (!before) return;
+        const moved = [];
+        const arrived = [];
+        for (const node of rowNodesPool) {
+          if (node.style.display === "none" || node._logId == null) continue;
+          if (before.has(node._logId)) {
+            const dy = before.get(node._logId) - node._currentTop;
+            if (dy) moved.push([node, dy]);
+          } else {
+            arrived.push(node);
+          }
+        }
+        if (arrived.length > 3) return;
+        for (const [node, dy] of moved) {
+          playMotion(node, [{ translate: `0 ${dy}px` }, { translate: "0 0" }], {
+            duration: 320,
+            easing: "cubic-bezier(0.32, 0.72, 0, 1)",
+          });
+        }
+        for (const node of arrived) {
+          playMotion(node, [{ opacity: 0 }, { opacity: 1 }], {
+            duration: 260,
+            delay: moved.length ? 80 : 0,
+            easing: "ease",
+            fill: "backwards",
+          });
+        }
+      }
+
       function renderLogbook() {
         if (_renderLogbookPending) return;
         _renderLogbookPending = true;
+        const rowsBefore = snapshotLogRows();
         updateFilterIconState();
         virtualScrollLogs = getFilteredLogs();
 
@@ -41025,6 +41540,7 @@
           `;
         }
         renderVirtualVisibleItems();
+        playLogRowChanges(rowsBefore);
         _renderLogbookPending = false;
       }
 
@@ -46596,6 +47112,18 @@
         });
       }
 
+      /* Mirrors each overlay's inline display onto .is-shown, which is what
+         the stylesheet keys a dialog's exit on (see MOTION: EXITS): CSS can
+         read a class but not an inline value. Run from the same observer, so
+         the class lands in the microtask after the display change and before
+         the frame that would paint either. */
+      function syncModalShownClass(el) {
+        const shown = isModalVisible(el);
+        if (el.classList.contains("is-shown") !== shown) {
+          el.classList.toggle("is-shown", shown);
+        }
+      }
+
       function syncModalRaisedFlag() {
         const body = document.body;
         if (!body) return;
@@ -46656,6 +47184,7 @@
         const observer = new MutationObserver((records) => {
           for (const record of records) {
             if (ordered.has(record.target)) stamp(record.target);
+            syncModalShownClass(record.target);
           }
           syncModalPaintOrder();
           syncModalRaisedFlag();
@@ -46677,6 +47206,7 @@
 
         document.querySelectorAll(".modal-overlay").forEach((el) => {
           if (!ordered.has(el)) watch(el);
+          syncModalShownClass(el);
         });
 
         syncModalPaintOrder(); // Capture anything already open, as above.
@@ -55899,6 +56429,20 @@
           if (typeof offerZoneNotice === "function") offerZoneNotice();
         }
 
+        /* Which way the tab bar was travelled, for the panes' entrance (see
+           body[data-mdir] in MOTION). Read from the bar itself, so the
+           direction always matches the order the user sees. */
+        function setPaneDirection(from, to) {
+          const order = Array.prototype.map.call(
+            document.querySelectorAll("#m-tabbar .m-tab"),
+            (tab) => tab.dataset.pane,
+          );
+          const a = order.indexOf(from);
+          const b = order.indexOf(to);
+          if (a === -1 || b === -1) return;
+          document.body.dataset.mdir = b > a ? "fwd" : "back";
+        }
+
         /* Public navigation entry point used by the tab bar. */
         function setPane(pane) {
           if (!state.active) return;
@@ -55908,6 +56452,7 @@
           }
           if (PANES.indexOf(pane) === -1) return;
           closeSheet();
+          if (pane !== state.pane) setPaneDirection(state.pane, pane);
           if (pane === "timer") {
             syncPane(pane);
           } else if (typeof switchTab === "function") {
@@ -55947,6 +56492,7 @@
           closeSheet();
           document.body.classList.remove("m-shell");
           delete document.body.dataset.mpane;
+          delete document.body.dataset.mdir;
           // Leaving a stale keyboard inset behind would offset desktop modals.
           resetViewportInsets();
           returnNodes();
@@ -56259,6 +56805,89 @@
           syncThemeColorMeta();
         }
 
+        /* Drag-to-dismiss, for every bottom sheet: the dialogs, the tool
+           popups raised over the Settings & Tools sheet, and that sheet
+           itself.
+
+           One gesture, three surfaces. The sheet follows the finger 1:1 and
+           its scrim thins with it; letting go far enough down -- or flicking
+           down, however short the drag -- dismisses, and anything less
+           settles back. Velocity is read over the last ~100ms of the drag, so
+           a flick is judged by how it ended rather than how it began, and a
+           dismissal finishes at the speed it was thrown. */
+        const DRAG_CONTROLS =
+          'input, textarea, select, button, a, .preset-pill, .slider-toggle, .custom-select-trigger, [role="button"], [tabindex]:not([tabindex="-1"])';
+
+        function bindSheetDrag(surface, hooks) {
+          let startY = 0;
+          let delta = 0;
+          let height = 0;
+          let dragging = false;
+          let samples = [];
+
+          surface.addEventListener(
+            "touchstart",
+            (e) => {
+              if (e.touches.length !== 1) return;
+              if (!hooks.canStart(e)) return;
+              startY = e.touches[0].clientY;
+              delta = 0;
+              height = surface.getBoundingClientRect().height || 1;
+              samples = [{ y: startY, t: e.timeStamp }];
+              dragging = true;
+            },
+            { passive: true },
+          );
+
+          surface.addEventListener(
+            "touchmove",
+            (e) => {
+              if (!dragging) return;
+              if (hooks.abort && hooks.abort(e)) {
+                dragging = false;
+                hooks.settle(false, 0);
+                return;
+              }
+              const y = e.touches[0].clientY;
+              samples.push({ y: y, t: e.timeStamp });
+              while (samples.length > 2 && e.timeStamp - samples[0].t > 100) {
+                samples.shift();
+              }
+              delta = Math.max(0, y - startY);
+              if (delta > 0 && e.cancelable) e.preventDefault();
+              hooks.move(delta, height);
+            },
+            { passive: false },
+          );
+
+          const end = (cancelled) => {
+            if (!dragging) return;
+            dragging = false;
+            const first = samples[0];
+            const last = samples[samples.length - 1];
+            const dt = last.t - first.t;
+            const velocity = dt > 0 ? (last.y - first.y) / dt : 0; // px per ms
+            const far = delta > Math.max(70, Math.min(height * 0.25, 120));
+            const flick = velocity > 0.5 && delta > 12;
+            const dismiss = !cancelled && delta > 0 && (far || flick);
+            /* The rest of the way at the speed of the throw, held between a
+               snap and the sheet's own pace. */
+            const rest = Math.max(0, height - delta);
+            const ms =
+              velocity > 0.3
+                ? Math.round(Math.min(280, Math.max(140, rest / velocity)))
+                : 260;
+            hooks.settle(dismiss, ms);
+          };
+
+          surface.addEventListener("touchend", () => end(false), {
+            passive: true,
+          });
+          surface.addEventListener("touchcancel", () => end(true), {
+            passive: true,
+          });
+        }
+
         function initModalTouchDrag() {
           function hasScrolledParent(target, root) {
             let node = target;
@@ -56269,96 +56898,149 @@
             return false;
           }
 
-          document
-            .querySelectorAll(".modal-container, .idle-popup")
-            .forEach((container) => {
-              if (container._touchDragBound) return;
-              container._touchDragBound = true;
+          /* Only from the top band of a sheet, over nothing the user can
+             operate, and only while the sheet is scrolled to its top. */
+          function fromGrabberBand(e, container) {
+            const target = e.target;
+            /* Anything the user can operate keeps its own gesture. The last
+               two entries are the general form of the two class names before
+               them: a div wearing role="button" or a real tab stop is a
+               control, whatever it is called. */
+            if (target.closest(DRAG_CONTROLS)) return false;
+            if (hasScrolledParent(target, container)) return false;
+            if (container.scrollTop > 5) return false;
+            const rect = container.getBoundingClientRect();
+            return e.touches[0].clientY - rect.top <= 48;
+          }
 
-              let startY = 0;
-              let currentDeltaY = 0;
-              let isDragging = false;
+          /* The dialogs the user may dismiss are exactly the ones Escape
+             dismisses; the blocking ones (idle, the tab and sync conflicts)
+             give a little under the finger and always settle back. */
+          function closerFor(overlay) {
+            const closer = overlay && MODAL_CLOSERS[overlay.id];
+            return typeof closer === "function" ? closer : null;
+          }
 
-              container.addEventListener(
-                "touchstart",
-                (e) => {
-                  if (e.touches.length !== 1) return;
-                  const target = e.target;
-                  /* Anything the user can operate keeps its own gesture. The
-                     last two entries are the general form of the two class
-                     names before them: a div wearing role="button" or a real
-                     tab stop is a control, whatever it is called. */
-                  if (
-                    target.closest(
-                      'input, textarea, select, button, a, .preset-pill, .slider-toggle, .custom-select-trigger, [role="button"], [tabindex]:not([tabindex="-1"])',
-                    )
-                  )
-                    return;
-                  if (hasScrolledParent(target, container)) return;
-                  if (container.scrollTop > 5) return;
+          let settleTimer = 0;
 
-                  // Enforce drag-to-dismiss only from the top grabber area (top 48px of the sheet)
-                  const rect = container.getBoundingClientRect();
-                  if (e.touches[0].clientY - rect.top > 48) return;
+          document.querySelectorAll(".modal-container").forEach((container) => {
+            if (container._touchDragBound) return;
+            container._touchDragBound = true;
+            const overlay = container.closest(".modal-overlay");
 
-                  startY = e.touches[0].clientY;
-                  currentDeltaY = 0;
-                  isDragging = true;
-                },
-                { passive: true },
-              );
-
-              container.addEventListener(
-                "touchmove",
-                (e) => {
-                  if (!isDragging) return;
-                  if (hasScrolledParent(e.target, container)) {
-                    isDragging = false;
-                    container.style.transition = "";
-                    container.style.transform = "";
-                    return;
-                  }
-
-                  const currentY = e.touches[0].clientY;
-                  currentDeltaY = currentY - startY;
-
-                  if (currentDeltaY > 0 && container.scrollTop <= 0) {
-                    if (e.cancelable) e.preventDefault();
-                    container.style.transition = "none";
-                    container.style.transform = `translateY(${currentDeltaY}px)`;
-                  } else {
-                    currentDeltaY = 0;
-                    container.style.transform = "";
-                  }
-                },
-                { passive: false },
-              );
-
-              const endDrag = (cancelled) => {
-                if (!isDragging) return;
-                isDragging = false;
-
-                if (!cancelled && currentDeltaY > 70) {
-                  container.style.transition = "transform 0.2s ease";
-                  container.style.transform = `translateY(100%)`;
-                  setTimeout(() => {
-                    closeAllActiveModals();
-                    container.style.transform = "";
-                    container.style.transition = "";
-                  }, 200);
-                } else {
-                  container.style.transition = "transform 0.2s ease";
-                  container.style.transform = "";
+            bindSheetDrag(container, {
+              canStart: (e) => fromGrabberBand(e, container),
+              abort: (e) => hasScrolledParent(e.target, container),
+              move: (delta, height) => {
+                /* A dialog that cannot be dismissed stretches toward a
+                   limit instead of following the finger away. */
+                const y = closerFor(overlay) ? delta : delta / (1 + delta / 60);
+                clearTimeout(settleTimer);
+                container.style.transition = "none";
+                container.style.transform = y
+                  ? `translate3d(0, ${y}px, 0)`
+                  : "";
+                if (overlay) {
+                  overlay.classList.remove("is-settling");
+                  overlay.classList.add("is-dragging");
+                  overlay.style.setProperty(
+                    "--m-drag",
+                    String(Math.min(1, y / height)),
+                  );
                 }
-              };
-
-              container.addEventListener("touchend", () => endDrag(false), {
-                passive: true,
-              });
-              container.addEventListener("touchcancel", () => endDrag(true), {
-                passive: true,
-              });
+              },
+              settle: (dismiss, ms) => {
+                const closer = closerFor(overlay);
+                container.style.transform = "";
+                if (overlay) {
+                  overlay.classList.remove("is-dragging");
+                  overlay.style.removeProperty("--m-drag");
+                }
+                if (dismiss && closer) {
+                  /* The exit rule (MOTION: EXITS) carries the sheet the rest
+                     of the way from where the finger left it. */
+                  container.style.transition = "";
+                  overlay.style.setProperty("--m-exit-dur", `${ms}ms`);
+                  closer();
+                  settleTimer = setTimeout(() => {
+                    overlay.style.removeProperty("--m-exit-dur");
+                  }, ms + 50);
+                  if (!isModalVisible(overlay)) return;
+                  overlay.style.removeProperty("--m-exit-dur");
+                }
+                container.style.transition = "transform 0.3s var(--ease-sheet)";
+                if (overlay) overlay.classList.add("is-settling");
+                settleTimer = setTimeout(() => {
+                  container.style.transition = "";
+                  if (overlay) overlay.classList.remove("is-settling");
+                }, 320);
+              },
             });
+          });
+
+          /* The tool popups over the Settings & Tools sheet close the way
+             they always have, all at once, after following the finger out. */
+          document.querySelectorAll(".idle-popup").forEach((popup) => {
+            if (popup._touchDragBound) return;
+            popup._touchDragBound = true;
+
+            bindSheetDrag(popup, {
+              canStart: (e) => fromGrabberBand(e, popup),
+              abort: (e) => hasScrolledParent(e.target, popup),
+              move: (delta) => {
+                popup.style.transition = "none";
+                popup.style.transform = delta ? `translateY(${delta}px)` : "";
+              },
+              settle: (dismiss, ms) => {
+                popup.style.transition = `transform ${dismiss ? ms : 300}ms var(--ease-sheet)`;
+                popup.style.transform = dismiss ? "translateY(100%)" : "";
+                setTimeout(
+                  () => {
+                    if (dismiss) closeAllActiveModals();
+                    popup.style.transform = "";
+                    popup.style.transition = "";
+                  },
+                  dismiss ? ms : 300,
+                );
+              },
+            });
+          });
+
+          /* The Settings & Tools sheet, from its header. Not while one of its
+             tool popups is up: that popup is the sheet in front, and has its
+             own drag. */
+          const sheet = el("m-sheet");
+          const head = el("m-sheet-head");
+          const backdrop = el("m-sheet-backdrop");
+          if (sheet && head && !sheet._touchDragBound) {
+            sheet._touchDragBound = true;
+            bindSheetDrag(sheet, {
+              canStart: (e) =>
+                state.active &&
+                document.body.classList.contains("m-sheet-open") &&
+                head.contains(e.target) &&
+                !e.target.closest(DRAG_CONTROLS) &&
+                !sheet.querySelector(".idle-popup.show"),
+              move: (delta, height) => {
+                document.body.classList.add("m-sheet-dragging");
+                sheet.style.transform = delta ? `translateY(${delta}px)` : "";
+                if (backdrop) {
+                  backdrop.style.opacity = String(
+                    Math.max(0, 1 - delta / height),
+                  );
+                }
+              },
+              settle: (dismiss) => {
+                /* Inline values off and the drag class with them, so the
+                   sheet's and the backdrop's own transitions carry both
+                   either home or out from where the finger left them. */
+                document.body.classList.remove("m-sheet-dragging");
+                sheet.style.transform = "";
+                if (backdrop) backdrop.style.opacity = "";
+                if (dismiss) closeSheet();
+              },
+            });
+          }
         }
 
         if (document.readyState === "loading") {
