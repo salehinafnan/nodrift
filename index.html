@@ -11150,10 +11150,14 @@
           stroke-linejoin: round;
         }
 
-        .m-tab[aria-selected="true"] {
+        /* The current pane's icon, in the accent over the capsule (see
+           MOTION). Read from the pane, as the capsule is, so nothing on the
+           bar changes while the sheet slides up over it. */
+        body[data-mpane="insights"] .m-tab[data-pane="insights"],
+        body[data-mpane="tasks"] .m-tab[data-pane="tasks"],
+        body[data-mpane="timer"] .m-tab[data-pane="timer"],
+        body[data-mpane="logbook"] .m-tab[data-pane="logbook"] {
           color: var(--accent-blue);
-          background: var(--accent-wash);
-          box-shadow: none;
         }
 
         /* The timer's icon is the app's live mark: an outlined glass whose
@@ -13414,8 +13418,9 @@
 
           The entrances live beside the things they move. This block holds
           what was missing around them: the way out, the hand-off between two
-          states, and the tab bar's capsule. Opacity and transform only, as
-          everywhere else, and the reduced-motion block switches it all off.
+          states, and the tab bar's capsule. What moves moves by opacity and
+          transform, and a scrim fades by its colour. The reduced-motion
+          block switches it all off.
           ========================================================================= */
 
       /* Dialogs leave the way they came.
@@ -13491,59 +13496,6 @@
         body .modal-overlay.is-settling {
           transition: background-color 0.3s ease !important;
         }
-
-        /* The settings sheet's own drag thins its backdrop the same way;
-           this lets the backdrop follow the finger without lag. */
-        body.m-sheet-dragging #m-sheet-backdrop,
-        body.m-sheet-dragging #m-sheet {
-          transition: none;
-        }
-      }
-
-      /* Glass stands down while it moves.
-
-         A pane with backdrop-filter has to re-blur whatever is behind it on
-         every frame it travels, and on a phone that is the whole lower half
-         of the screen at three times its pixel count, with the scrim behind
-         it fading at the same time. That is the difference between a sheet
-         that glides and one that stutters. So for the length of a move --
-         rising, dropping, following a finger -- the pane wears the opaque
-         twin of its own material and is promoted to a layer of its own
-         ahead of time, and the glass comes back when it comes to rest,
-         fading in over a fifth of a second so it is never a pop. Over a
-         scrim the two are within a few percent of each other anyway.
-
-         .is-moving is set by the modal observer when a dialog opens or
-         closes and by drag-to-dismiss (which also sets it on a tool popup
-         it is carrying); m-sheet-moving by MobileShell around
-         the Settings & Tools sheet, whose movement also carries the tab bar
-         out and back. */
-      .modal-overlay.is-moving > .modal-container,
-      #m-sheet .idle-popup.is-moving,
-      body.m-sheet-moving #m-sheet,
-      body.m-sheet-dragging #m-sheet {
-        --surface-3: var(--surface-3-opaque);
-        --blur-3: none;
-        will-change: transform;
-      }
-
-      body.m-sheet-moving #m-tabbar {
-        --blur-2: none;
-        background: var(--surface-2-solid);
-        will-change: transform, opacity;
-      }
-
-      .modal-overlay.is-shown:not(.is-moving) > .modal-container {
-        transition: background-color var(--motion-base) ease;
-      }
-
-      #m-sheet::before {
-        transition: background-color var(--motion-base) ease;
-      }
-
-      body.m-sheet-moving #m-sheet::before,
-      body.m-sheet-dragging #m-sheet::before {
-        transition: none;
       }
 
       /* The break reminder fades back up where it came from. */
@@ -13619,57 +13571,52 @@
         /* The phone tab bar's selection is one capsule that slides from tab
            to tab, as the desktop's segmented control does, instead of a wash
            that blinks out on one tab and in on another. Laid out from the
-           bar's own inset and the tabs' equal shares of it, and positioned
-           by --m-tab-index, which the :has() rules below read from
-           aria-selected -- MobileShell.syncPane() is still the only writer.
-           Behind @supports because without :has() the index would rest on
-           the first tab whatever was selected. */
-        @supports selector(:has(*)) {
-          #m-tabbar::before {
-            content: "";
-            position: absolute;
-            top: var(--m-tabbar-pad);
-            bottom: var(--m-tabbar-pad);
-            left: var(--m-tabbar-pad);
-            width: calc((100% - 2 * var(--m-tabbar-pad) - 4 * 2px) / 5);
-            border-radius: calc(var(--m-tabbar-radius) - var(--m-tabbar-pad));
-            background: var(--accent-wash);
-            translate: calc(var(--m-tab-index, 0) * (100% + 2px)) 0;
-            transition:
-              translate var(--motion-slow) var(--ease-sheet),
-              opacity var(--motion-base) ease;
-            pointer-events: none;
-          }
+           bar's own inset and the tabs' equal shares of it, and placed by
+           the pane on screen, body[data-mpane], in the bar's own order:
+           Insights, Tasks, Timer, Logbook, then Settings & Tools.
 
-          #m-tabbar:not(:has(> .m-tab[aria-selected="true"]))::before {
-            opacity: 0;
-          }
+           The pane and not aria-selected, which moves to Settings & Tools
+           while the sheet is up: a capsule that followed it would set off
+           across the bar just as the bar drops away under the sheet, a
+           second movement inside the first. Keyed on the pane, the bar
+           leaves and comes back exactly as it was. Moved by transform, which
+           every engine runs on the compositor. */
+        #m-tabbar::before {
+          content: "";
+          position: absolute;
+          top: var(--m-tabbar-pad);
+          bottom: var(--m-tabbar-pad);
+          left: var(--m-tabbar-pad);
+          width: calc((100% - 2 * var(--m-tabbar-pad) - 4 * 2px) / 5);
+          border-radius: calc(var(--m-tabbar-radius) - var(--m-tabbar-pad));
+          background: var(--accent-wash);
+          opacity: 0;
+          transition:
+            transform var(--motion-slow) var(--ease-sheet),
+            opacity var(--motion-base) ease;
+          pointer-events: none;
+        }
 
-          #m-tabbar:has(> .m-tab:nth-child(2)[aria-selected="true"]) {
-            --m-tab-index: 1;
-          }
+        body[data-mpane] #m-tabbar::before {
+          opacity: 1;
+        }
 
-          #m-tabbar:has(> .m-tab:nth-child(3)[aria-selected="true"]) {
-            --m-tab-index: 2;
-          }
+        body[data-mpane="tasks"] #m-tabbar::before {
+          transform: translate3d(calc(100% + 2px), 0, 0);
+        }
 
-          #m-tabbar:has(> .m-tab:nth-child(4)[aria-selected="true"]) {
-            --m-tab-index: 3;
-          }
+        body[data-mpane="timer"] #m-tabbar::before {
+          transform: translate3d(calc(200% + 4px), 0, 0);
+        }
 
-          #m-tabbar:has(> .m-tab:nth-child(5)[aria-selected="true"]) {
-            --m-tab-index: 4;
-          }
+        body[data-mpane="logbook"] #m-tabbar::before {
+          transform: translate3d(calc(300% + 6px), 0, 0);
+        }
 
-          /* Above the capsule, which is positioned and so would otherwise
-             paint over them. */
-          .m-tab {
-            position: relative;
-          }
-
-          .m-tab[aria-selected="true"] {
-            background: transparent;
-          }
+        /* Above the capsule, which is positioned and so would otherwise
+           paint over them. */
+        .m-tab {
+          position: relative;
         }
 
         /* Panes enter from the side they sit on in the tab bar, so moving
@@ -22745,32 +22692,61 @@
          cannot override a behavior passed to scrollTo(), so reduced motion
          is honoured here.
 
-         Asked to smooth-scroll from thousands of rows down, a browser either
-         races the whole distance in its fixed smooth-scroll time -- a blur
-         that the virtualised list cannot keep up with, so rows arrive late
-         and the motion stutters -- or crawls. So the distance is cut short
-         first: anything beyond a screen and a half above the top is covered
-         in one unseen step, the rows there are drawn at once, and only the
-         last stretch is animated, by the browser's own smooth scroll, which
-         on iOS runs off the main thread at the display's rate. The list
-         brightens back in as the jump lands, so the cut reads as part of the
-         motion rather than a flicker. Every trip to the top therefore looks
-         and takes the same, however far down it starts. */
-      function glideToTop(viewport, list) {
-        if (!viewport || viewport.scrollTop <= 0) return;
-        if (prefersReducedMotion()) {
-          viewport.scrollTo({ top: 0, behavior: "auto" });
+         Driven frame by frame rather than handed to the browser's smooth
+         scroll. That runs off the main thread, and a virtualised list only
+         learns where it is from the scroll events trailing behind it, so its
+         rows arrive a frame or more late and the top edge stutters. Here
+         each frame sets the position and draws the rows for it before
+         anything is painted, so the list is whole in every frame.
+
+         One unhurried curve for every trip, easing in and out so the tap
+         neither lurches nor lands with a jolt, a little longer the further
+         it goes. At most three screens are travelled on screen: from
+         further down, the rest is skipped in a single frame at the middle
+         of the trip, where the list moves fastest and one set of rows
+         passing for another reads as speed. A touch or a wheel on the list
+         stops it where it is. */
+      const GLIDE_SCREENS = 3;
+      function glideToTop(viewport, draw) {
+        if (!viewport) return;
+        if (viewport._stopGlide) viewport._stopGlide();
+        const from = viewport.scrollTop;
+        if (from <= 0) return;
+        const place = (top) => {
+          viewport.scrollTop = top;
+          if (draw) draw(top, viewport.clientHeight);
+        };
+        if (prefersReducedMotion() || document.hidden) {
+          place(0);
           return;
         }
-        const glide = Math.round(Math.max(viewport.clientHeight, 320) * 1.5);
-        if (viewport.scrollTop > glide) {
-          viewport.scrollTop = glide;
-          playMotion(list || viewport, [{ opacity: 0.35 }, { opacity: 1 }], {
-            duration: 260,
-            easing: "ease-out",
-          });
-        }
-        viewport.scrollTo({ top: 0, behavior: "smooth" });
+        const screen = Math.max(viewport.clientHeight, 320);
+        const span = Math.min(from, screen * GLIDE_SCREENS);
+        const skip = from - span;
+        // One screen in about half a second, three in about 0.7s.
+        const ms = 360 + 115 * (span / screen);
+        let frame = 0;
+        let start = 0;
+        const stop = () => {
+          cancelAnimationFrame(frame);
+          viewport._stopGlide = null;
+          ["touchstart", "wheel", "pointerdown"].forEach((type) =>
+            viewport.removeEventListener(type, stop),
+          );
+        };
+        const step = (now) => {
+          if (!start) start = now;
+          const p = Math.min(1, (now - start) / ms);
+          const eased = (1 - Math.cos(Math.PI * p)) / 2;
+          place(Math.round(span * (1 - eased) + (eased < 0.5 ? skip : 0)));
+          if (p < 1) frame = requestAnimationFrame(step);
+          else stop();
+        };
+        ["touchstart", "wheel", "pointerdown"].forEach((type) =>
+          viewport.addEventListener(type, stop, { passive: true }),
+        );
+        viewport._stopGlide = stop;
+        frame = requestAnimationFrame(step);
       }
 
       /* localStorage writes report what actually happened.
@@ -41034,7 +41010,10 @@
       window.scrollToTopLogbook = function () {
         const logbookTab = DOM.tabLogbook;
         if (logbookTab) {
-          glideToTop(DOM.logbookScrollViewport || logbookTab, DOM.logContainer);
+          glideToTop(
+            DOM.logbookScrollViewport || logbookTab,
+            renderVirtualVisibleItems,
+          );
         }
       };
 
@@ -47210,22 +47189,6 @@
         const shown = isModalVisible(el);
         if (el.classList.contains("is-shown") !== shown) {
           el.classList.toggle("is-shown", shown);
-          markModalMoving(el, shown ? MODAL_RISE_MS : 0);
-        }
-      }
-
-      /* A dialog in motion wears its opaque material (see "Glass stands down
-         while it moves"). Entering, it is in motion for the length of its
-         rise and then at rest; leaving, it stays so until it is hidden and
-         the next opening sets it afresh. 0 means "until further notice". */
-      const MODAL_RISE_MS = 360;
-      function markModalMoving(el, ms) {
-        clearTimeout(el._movingTimer);
-        el.classList.add("is-moving");
-        if (ms > 0) {
-          el._movingTimer = setTimeout(() => {
-            el.classList.remove("is-moving");
-          }, ms);
         }
       }
 
@@ -51558,7 +51521,7 @@
       window.scrollToTopTasks = function () {
         const viewport = DOM.taskLogScrollViewport;
         if (viewport) {
-          glideToTop(viewport, DOM.taskLogContainer);
+          glideToTop(viewport, renderVirtualTaskItems);
         }
       };
 
@@ -56441,18 +56404,6 @@
 
         /* ---- sheet -------------------------------------------------------- */
 
-        /* The sheet and the tab bar it displaces travel for 0.28s; for that
-           long both wear their opaque material (see "Glass stands down while
-           it moves"). */
-        let sheetMovingTimer = 0;
-        function markSheetMoving() {
-          clearTimeout(sheetMovingTimer);
-          document.body.classList.add("m-sheet-moving");
-          sheetMovingTimer = setTimeout(() => {
-            document.body.classList.remove("m-sheet-moving");
-          }, 340);
-        }
-
         function openSheet() {
           if (!state.active) return;
           /* The two preference rows read the schedule and the formats. The
@@ -56464,7 +56415,6 @@
           if (typeof window.renderWorkWeekSettings === "function") {
             window.renderWorkWeekSettings();
           }
-          markSheetMoving();
           document.body.classList.add("m-sheet-open");
           const btn = el("m-more-btn");
           if (btn) btn.setAttribute("aria-expanded", "true");
@@ -56472,9 +56422,6 @@
         }
 
         function closeSheet() {
-          if (document.body.classList.contains("m-sheet-open")) {
-            markSheetMoving();
-          }
           document.body.classList.remove("m-sheet-open");
           const btn = el("m-more-btn");
           if (btn) btn.setAttribute("aria-expanded", "false");
@@ -56945,14 +56892,6 @@
           let height = 0;
           let dragging = false;
           let samples = [];
-          /* Touches can arrive faster than frames, and every write to the
-             sheet costs a style pass, so the newest position is drawn once
-             per frame instead of once per event. */
-          let frame = 0;
-          const draw = () => {
-            frame = 0;
-            hooks.move(delta, height);
-          };
 
           surface.addEventListener(
             "touchstart",
@@ -56974,8 +56913,6 @@
               if (!dragging) return;
               if (hooks.abort && hooks.abort(e)) {
                 dragging = false;
-                cancelAnimationFrame(frame);
-                frame = 0;
                 hooks.settle(false, 0);
                 return;
               }
@@ -56986,7 +56923,11 @@
               }
               delta = Math.max(0, y - startY);
               if (delta > 0 && e.cancelable) e.preventDefault();
-              if (!frame) frame = requestAnimationFrame(draw);
+              /* Drawn straight from the event, as the sheets always were: the
+                 browser already hands over one move per frame, and holding it
+                 for a later frame only puts the sheet behind the finger. The
+                 write is a transform, so nothing is laid out or painted. */
+              hooks.move(delta, height);
             },
             { passive: false },
           );
@@ -56994,8 +56935,6 @@
           const end = (cancelled) => {
             if (!dragging) return;
             dragging = false;
-            cancelAnimationFrame(frame);
-            frame = 0;
             const first = samples[0];
             const last = samples[samples.length - 1];
             const dt = last.t - first.t;
@@ -57074,10 +57013,8 @@
                   ? `translate3d(0, ${y}px, 0)`
                   : "";
                 if (overlay) {
-                  if (!overlay.classList.contains("is-dragging")) {
+                  if (overlay.classList.contains("is-settling")) {
                     overlay.classList.remove("is-settling");
-                    overlay.classList.add("is-dragging");
-                    markModalMoving(overlay, 0);
                   }
                   /* Not over the Settings & Tools sheet, whose scrim this
                      dialog is standing in for and must hand back whole. */
@@ -57092,10 +57029,7 @@
               settle: (dismiss, ms) => {
                 const closer = closerFor(overlay);
                 container.style.transform = "";
-                if (overlay) {
-                  overlay.classList.remove("is-dragging");
-                  overlay.style.backgroundColor = "";
-                }
+                if (overlay) overlay.style.backgroundColor = "";
                 if (dismiss && closer) {
                   /* The exit rule (MOTION: EXITS) carries the sheet the rest
                      of the way from where the finger left it. */
@@ -57112,12 +57046,7 @@
                 if (overlay) overlay.classList.add("is-settling");
                 settleTimer = setTimeout(() => {
                   container.style.transition = "";
-                  if (overlay) {
-                    overlay.classList.remove("is-settling");
-                    if (isModalVisible(overlay)) {
-                      overlay.classList.remove("is-moving");
-                    }
-                  }
+                  if (overlay) overlay.classList.remove("is-settling");
                 }, 320);
               },
             });
@@ -57133,7 +57062,6 @@
               canStart: (e) => fromGrabberBand(e, popup),
               abort: (e) => hasScrolledParent(e.target, popup),
               move: (delta) => {
-                popup.classList.add("is-moving");
                 popup.style.transition = "none";
                 popup.style.transform = delta ? `translateY(${delta}px)` : "";
               },
@@ -57145,7 +57073,6 @@
                     if (dismiss) closeAllActiveModals();
                     popup.style.transform = "";
                     popup.style.transition = "";
-                    popup.classList.remove("is-moving");
                   },
                   dismiss ? ms : 300,
                 );
@@ -57168,23 +57095,29 @@
                 head.contains(e.target) &&
                 !e.target.closest(DRAG_CONTROLS) &&
                 !sheet.querySelector(".idle-popup.show"),
+              /* Inline, on the two elements that move, as every other sheet
+                 here is dragged: a class on <body> would restyle the page
+                 on the first frame of the drag and again on the last. */
               move: (delta, height) => {
-                document.body.classList.add("m-sheet-dragging");
+                sheet.style.transition = "none";
                 sheet.style.transform = delta ? `translateY(${delta}px)` : "";
                 if (backdrop) {
+                  backdrop.style.transition = "none";
                   backdrop.style.opacity = String(
                     Math.max(0, 1 - delta / height),
                   );
                 }
               },
               settle: (dismiss) => {
-                /* Inline values off and the drag class with them, so the
-                   sheet's and the backdrop's own transitions carry both
-                   either home or out from where the finger left them. */
-                markSheetMoving();
-                document.body.classList.remove("m-sheet-dragging");
+                /* Inline values off, so the sheet's and the backdrop's own
+                   transitions carry both either home or out from where the
+                   finger left them. */
+                sheet.style.transition = "";
                 sheet.style.transform = "";
-                if (backdrop) backdrop.style.opacity = "";
+                if (backdrop) {
+                  backdrop.style.transition = "";
+                  backdrop.style.opacity = "";
+                }
                 if (dismiss) closeSheet();
               },
             });
