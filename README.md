@@ -58,15 +58,15 @@ It is a web app with a Supabase backend for sync. Without an account it works on
 
 Timers are computed from saved wall-clock anchors instead of counted ticks, so background throttling, a sleeping laptop, a crashed tab, a changed system clock, midnight, a time zone change and a second device all resolve to the same number. The [How it works](#how-it-works) section explains how.
 
-| At a glance      |                                                                                                           |
-| :--------------- | :-------------------------------------------------------------------------------------------------------- |
-| **Runs on**      | Any current desktop or mobile browser. Installable to the home screen or dock as a PWA, and works offline |
-| **Account**      | Optional. Email and password, to sync your devices                                                        |
-| **Your data**    | In your browser. When signed in, also in your own rows of a Postgres database, readable only by you       |
-| **Client**       | `index.html`, `sw.js`, `manifest.json`, `icon.svg`, `apple-touch-icon.png`                                |
-| **Dependencies** | No frameworks or SDKs. Two Google Fonts, with system fallbacks                                            |
-| **Backend**      | Supabase: three tables, five SQL functions, one edge function, all in [`supabase/`](supabase/README.md)   |
-| **License**      | [GPL-3.0](LICENSE)                                                                                        |
+| At a glance      |                                                                                                            |
+| :--------------- | :--------------------------------------------------------------------------------------------------------- |
+| **Runs on**      | Any current desktop or mobile browser. Installable to the home screen or dock as a PWA, and works offline  |
+| **Account**      | Optional. Email and password, to sync your devices                                                         |
+| **Your data**    | In your browser. When signed in, also in your own rows of a Postgres database, readable only by you        |
+| **Client**       | `index.html`, `sw.js`, `manifest.json`, `icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` |
+| **Dependencies** | No frameworks or SDKs. Two Google Fonts, with system fallbacks                                             |
+| **Backend**      | Supabase: three tables, five SQL functions, one edge function, all in [`supabase/`](supabase/README.md)    |
+| **License**      | [GPL-3.0](LICENSE)                                                                                         |
 
 ---
 
@@ -420,6 +420,8 @@ nodrift/
 ├── sw.js                   Service worker: the page from cache, refreshed behind it
 ├── manifest.json           PWA manifest
 ├── icon.svg                App icon
+├── icon-192.png            App icon for Android and installed PWAs (also maskable)
+├── icon-512.png            The same at 512px, for splash screens and stores
 ├── apple-touch-icon.png    The icon Safari uses for bookmarks and the home screen
 ├── vercel.json             Security headers for the hosted copy
 ├── supabase/

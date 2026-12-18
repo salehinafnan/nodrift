@@ -238,7 +238,7 @@
          progress bar change. -->
     <link
       rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-20 -20 140 140'><rect x='-20' y='-20' width='140' height='140' fill='%23000000'/><g fill='%23ffffff'><path d='M42.84 27.59H57.16L50 38.3Z'/><path d='M34.1 85.5H65.9L58.74 74.79H41.26Z'/><path d='M49 38.3H51V74.79H49Z'/></g><path d='M22 8H78L50 50L78 92H22L50 50Z' fill='none' stroke='%23ffffff' stroke-width='6.5' stroke-linejoin='round'/></svg>"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-5 -5 110 110'><rect x='-5' y='-5' width='110' height='110' fill='%23000000'/><path d='M20.88 17.81Q15 11 24 11L76 11Q85 11 79.12 17.81L55.88 44.69Q50 51.5 44.12 44.69ZM44.12 55.31Q50 48.5 55.88 55.31L79.12 82.19Q85 89 76 89L24 89Q15 89 20.88 82.19Z' fill='%23ffffff' fill-opacity='0.22'/><g fill='%23ffffff'><path d='M20.88 17.81L19.65 16.21L18.87 14.83L18.56 13.66L18.72 12.7L19.34 11.96L20.43 11.43L21.98 11.11L24 11L76 11L78.02 11.11L79.57 11.43L80.66 11.96L81.28 12.7L81.44 13.66L81.13 14.83L80.35 16.21L79.12 17.81L55.88 44.69L54.41 46.18L52.94 47.24L51.47 47.88L50 48.1L48.53 47.88L47.06 47.24L45.59 46.18L44.12 44.69Z'/></g></svg>"
     />
 
     <!-- Home-screen and bookmark icon. Safari takes no SVG here: its
@@ -2262,20 +2262,22 @@
       }
 
       /* The mark: an hourglass whose sand is the progress bar under the
-         timer (see renderSandMark). The glass is drawn in the text colour and
-         so is the sand at rest -- white on a dark theme, black on a light one
-         -- turning work's colour while working and break's on a break. It is
-         sized in em, so every breakpoint below that sets the logo's
-         font-size sizes the mark with it. Here its glass, stroke and all
-         (91% of the mark's 1.35em box), stands as tall as the header's
-         pills; the phone shell sizes it to its chip instead. */
+         timer (see renderSandMark). The glass is a tint of the text colour
+         and the sand at rest is the text colour itself -- white on a dark
+         theme, black on a light one -- turning work's colour while working
+         and break's on a break. It is sized in em, so every breakpoint below
+         that sets the logo's font-size sizes the mark with it. Its viewBox is
+         cropped to the glass's height, so the glass fills the 1.35em box top
+         to bottom; here it stands at 86% of the header's pills, which keeps
+         a solid mark from outweighing them. The phone shell sizes it to its
+         chip instead. */
       .nodrift-logo {
         display: flex;
         align-items: center;
         user-select: none;
         cursor: default;
         margin-right: 6px;
-        font-size: calc(var(--header-el-height) / 0.91 / 1.35);
+        font-size: calc(var(--header-el-height) * 0.86 / 1.35);
         line-height: 1;
       }
 
@@ -2287,10 +2289,9 @@
       }
 
       .nodrift-glass {
-        fill: none;
-        stroke: var(--text-main);
-        stroke-width: 4.5;
-        stroke-linejoin: round;
+        fill: var(--text-main);
+        fill-opacity: 0.22;
+        stroke: none;
       }
 
       .nodrift-sand {
@@ -9995,11 +9996,10 @@
         }
 
         /* No width reservation: the logo is the mark's own width. A fixed 62px once padded it out only to fake symmetry against the chip.
-           Its glass, stroke and all, stands as tall as that chip at the
-           bar's other end (24px): the stroke reaches 91% of the mark's
-           1.35em box. */
+           Its glass stands at 86% of that chip at the bar's other end
+           (24px), the glass filling the mark's 1.35em box. */
         .nodrift-logo {
-          font-size: calc(24px / 0.91 / 1.35);
+          font-size: calc(24px * 0.86 / 1.35);
           margin-right: 0;
           width: auto;
           flex: 0 0 auto;
@@ -11160,9 +11160,15 @@
           color: var(--accent-blue);
         }
 
-        /* The timer's icon is the app's live mark: an outlined glass whose
+        /* The timer's icon is the app's live mark: a tinted glass whose
            sand is solid, in the tab's colour, whether or not it is
            selected. */
+        .m-tab .m-glass {
+          fill: currentColor;
+          fill-opacity: 0.25;
+          stroke: none;
+        }
+
         .m-tab .m-sand {
           fill: currentColor;
           stroke: none;
@@ -12114,11 +12120,10 @@
           display: contents;
         }
 
-        /* The mark's box is a little taller than the row, its glass exactly
-           as tall: held to the row's height, the box overflows it evenly
-           rather than growing it. Its sides lose their empty margin (18.5%
-           of the box), so the glass stands flush with the column's left
-           edge, over the progress bar and the button. */
+        /* The logo is held to the row's height, the mark centred in it.
+           The mark's sides lose their empty margin (5% of the box), so the
+           glass stands flush with the column's left edge, over the progress
+           bar and the button. */
         .status-bar .nodrift-logo {
           grid-column: 1;
           margin-right: 8px;
@@ -12126,7 +12131,7 @@
         }
 
         .status-bar .nodrift-mark {
-          margin-inline: -0.25em;
+          margin-inline: -0.07em;
         }
 
         /* The clocks' pill (its material is the wide shell's, above). Wider than
@@ -12488,9 +12493,9 @@
           padding: 4px 16px 4px 22px;
         }
 
-        /* As tall as the chip, which is 30px here. */
+        /* 86% of the chip, which is 30px here. */
         .nodrift-logo {
-          font-size: calc(30px / 0.91 / 1.35);
+          font-size: calc(30px * 0.86 / 1.35);
         }
 
         /* The bar's type at its largest, as on the widest phones: there is
@@ -17579,29 +17584,21 @@
             >
               <svg
                 class="nodrift-mark"
-                viewBox="0 0 100 100"
+                viewBox="11 11 78 78"
                 aria-hidden="true"
                 focusable="false"
               >
                 <path
+                  class="nodrift-glass"
+                  d="M20.88 17.81Q15 11 24 11L76 11Q85 11 79.12 17.81L55.88 44.69Q50 51.5 44.12 44.69ZM44.12 55.31Q50 48.5 55.88 55.31L79.12 82.19Q85 89 76 89L24 89Q15 89 20.88 82.19Z"
+                ></path>
+                <path
                   class="nodrift-sand"
                   id="nodrift-sand-top"
-                  d="M42.84 27.59H57.16L50 38.3Z"
+                  d="M20.88 17.81L19.65 16.21L18.87 14.83L18.56 13.66L18.72 12.7L19.34 11.96L20.43 11.43L21.98 11.11L24 11L76 11L78.02 11.11L79.57 11.43L80.66 11.96L81.28 12.7L81.44 13.66L81.13 14.83L80.35 16.21L79.12 17.81L55.88 44.69L54.41 46.18L52.94 47.24L51.47 47.88L50 48.1L48.53 47.88L47.06 47.24L45.59 46.18L44.12 44.69Z"
                 ></path>
-                <path
-                  class="nodrift-sand"
-                  id="nodrift-sand-pile"
-                  d="M34.1 85.5H65.9L58.74 74.79H41.26Z"
-                ></path>
-                <path
-                  class="nodrift-sand"
-                  id="nodrift-sand-stream"
-                  d="M49 38.3H51V74.79H49Z"
-                ></path>
-                <path
-                  class="nodrift-glass"
-                  d="M22 8H78L50 50L78 92H22L50 50Z"
-                ></path>
+                <path class="nodrift-sand" id="nodrift-sand-pile"></path>
+                <path class="nodrift-sand" id="nodrift-sand-stream"></path>
               </svg>
             </div>
 
@@ -21164,22 +21161,17 @@
         <!-- The app's sand mark, live: renderSandMark() draws its sand with
              the header's. It starts in its rest pose, the app icon's. -->
         <svg viewBox="0 0 24 24">
-          <path d="M6 3h12l-6 9 6 9H6l6-9z"></path>
+          <path
+            class="m-glass"
+            d="M5.28 4.57Q3.92 3 6 3L18 3Q20.08 3 18.72 4.57L13.36 10.77Q12 12.35 10.64 10.77ZM10.64 13.23Q12 11.65 13.36 13.23L18.72 19.43Q20.08 21 18 21L6 21Q3.92 21 5.28 19.43Z"
+          ></path>
           <path
             class="m-sand"
             id="m-tab-sand-top"
-            d="M10.47 7.2H13.53L12 9.49Z"
+            d="M5.28 4.57L5 4.2L4.82 3.88L4.75 3.61L4.78 3.39L4.93 3.22L5.18 3.1L5.53 3.02L6 3L18 3L18.47 3.02L18.82 3.1L19.07 3.22L19.22 3.39L19.25 3.61L19.18 3.88L19 4.2L18.72 4.57L13.36 10.77L13.02 11.12L12.68 11.36L12.34 11.51L12 11.56L11.66 11.51L11.32 11.36L10.98 11.12L10.64 10.77Z"
           ></path>
-          <path
-            class="m-sand"
-            id="m-tab-sand-pile"
-            d="M8.59 19.61H15.41L13.87 17.31H10.13Z"
-          ></path>
-          <path
-            class="m-sand"
-            id="m-tab-sand-stream"
-            d="M11.49 9.49H12.51V17.31H11.49Z"
-          ></path>
+          <path class="m-sand" id="m-tab-sand-pile"></path>
+          <path class="m-sand" id="m-tab-sand-stream"></path>
         </svg>
       </button>
       <button
@@ -23773,28 +23765,119 @@
       /* THE SAND MARK. One hourglass is the app's mark everywhere -- the
          header, the phone's tab bar, the browser tab's icon, the home-screen
          icon -- and its sand is the progress bar under the timer: the top
-         bulb drains and the bottom one fills as the session nears its goal,
-         and a stream joins them while work runs. Drawn in a 100-unit box,
-         the glass's outline is fixed and only the sand is computed. The
-         levels are heights rather than volumes, so half the bar reads as
-         half the glass, and they move in steps of 1/SAND_STEPS of the goal,
-         so the mark is redrawn a few dozen times a day rather than every
-         second. */
+         facet drains and the bottom one fills as the session nears its goal,
+         and a stream joins them while work runs. The glass is two softened
+         triangles, tinted rather than outlined, that point at each other
+         across a narrow gap; only the sand is computed. Drawn in a 100-unit
+         box, the levels are heights rather than volumes, so half the bar
+         reads as half the glass, and they move in steps of 1/SAND_STEPS of
+         the goal, so the mark is redrawn a few dozen times a day rather than
+         every second. */
       const SAND_STEPS = 50;
-      const SAND_GLASS = "M22 8H78L50 50L78 92H22L50 50Z";
 
       /* The pose the live marks hold while no shift is running: the app
-         icon's own, half run with its stream, so at rest the header, the tab
-         bar and the browser tab show the same mark as icon.svg. */
-      const SAND_REST = { step: SAND_STEPS / 2, stream: true };
+         icon's own, all the sand still in the top facet and nothing falling,
+         so at rest the header, the tab bar and the browser tab show the same
+         mark as icon.svg. */
+      const SAND_REST = { step: 0, stream: false };
 
-      /* The boxes the sand is drawn into: the mark's own 100 units, and the
-         24 units of the tab bar's icons, where the glass is M6 3h12l-6 9 6
-         9H6l6-9z. A box maps the mark's centre to c and scales it by k;
-         stream is the stream's half-width in the mark's units, wider in the
-         tab bar so it still reads at 24px. */
-      const SAND_MARK_BOX = { c: 50, k: 1, stream: 1 };
-      const SAND_TAB_BOX = { c: 12, k: 18 / 84, stream: 2.4 };
+      /* The two facets as corner points in the mark's 100 units, every
+         corner rounded by SAND_ROUND. Their tips overlap on paper; rounded,
+         they stop 3.8 units apart. */
+      const SAND_ROUND = 9;
+      const SAND_FACETS = [
+        [
+          [15, 11],
+          [85, 11],
+          [50, 51.5],
+        ],
+        [
+          [50, 48.5],
+          [85, 89],
+          [15, 89],
+        ],
+      ];
+
+      /* The boxes the mark is drawn into: its own 100 units, and the 24
+         units of the tab bar's icons, where it stands 18 tall like the other
+         tabs' icons. A box maps the mark's centre to c and scales it by k;
+         stream is the stream's half-width in the mark's units, wider where
+         the mark is drawn small so it still reads. */
+      const SAND_MARK_BOX = { c: 50, k: 1, stream: 1.3 };
+      const SAND_TAB_BOX = { c: 12, k: 18 / 78, stream: 2.6 };
+      const SAND_ICON_BOX = { c: 50, k: 1, stream: 2.4 };
+
+      /**
+       * A facet's corners pulled back along both edges and joined by a
+       * quadratic curve through the corner.
+       * @param {number[][]} pts
+       * @returns {{a: number[], p: number[], b: number[]}[]}
+       */
+      function sandCorners(pts) {
+        return pts.map((p, i) => {
+          const towards = (q) => {
+            const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+            const r = Math.min(SAND_ROUND, len / 2) / len;
+            return [p[0] + (q[0] - p[0]) * r, p[1] + (q[1] - p[1]) * r];
+          };
+          return {
+            a: towards(pts[(i + pts.length - 1) % pts.length]),
+            p,
+            b: towards(pts[(i + 1) % pts.length]),
+          };
+        });
+      }
+
+      /* Each facet's outline as points, its corner curves sampled, for the
+         sand to be cut from. */
+      const SAND_OUTLINES = SAND_FACETS.map((pts) =>
+        sandCorners(pts).flatMap(({ a, p, b }) =>
+          [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => {
+            const t = i / 8;
+            const u = 1 - t;
+            return [
+              u * u * a[0] + 2 * u * t * p[0] + t * t * b[0],
+              u * u * a[1] + 2 * u * t * p[1] + t * t * b[1],
+            ];
+          }),
+        ),
+      );
+
+      /**
+       * The glass -- both facets -- as one path in a box.
+       * @param {{c: number, k: number}} box
+       */
+      function sandGlass(box) {
+        const n = (v) => +(box.c + (v - 50) * box.k).toFixed(2);
+        const pt = (q) => `${n(q[0])} ${n(q[1])}`;
+        return SAND_FACETS.map(
+          (pts) =>
+            sandCorners(pts)
+              .map(
+                ({ a, p, b }, i) =>
+                  `${i ? "L" : "M"}${pt(a)}Q${pt(p)} ${pt(b)}`,
+              )
+              .join("") + "Z",
+        ).join("");
+      }
+
+      /**
+       * The part of an outline at or below y.
+       * @param {number[][]} pts
+       * @param {number} y
+       */
+      function sandBelow(pts, y) {
+        const out = [];
+        pts.forEach((a, i) => {
+          const b = pts[(i + 1) % pts.length];
+          if (a[1] >= y) out.push(a);
+          if (a[1] >= y !== b[1] >= y) {
+            const t = (y - a[1]) / (b[1] - a[1]);
+            out.push([a[0] + (b[0] - a[0]) * t, y]);
+          }
+        });
+        return out;
+      }
 
       /**
        * The sand's three paths for a share of the goal (0..1), each an empty
@@ -23805,47 +23888,51 @@
        * @returns {{top: string, pile: string, stream: string}}
        */
       function sandPaths(fraction, running, box = SAND_MARK_BOX) {
-        // The inside of each bulb, kept clear of the glass's stroke.
-        const H = 23.8;
-        const W = 15.9;
-        const top = H * (1 - fraction) * 0.9;
-        const pile = H * fraction * 0.9;
-        const topW = (W * top) / H;
-        const pileY = 85.5 - pile;
-        const pileW = (W * (pileY - 61.7)) / H;
+        const share = Math.min(Math.max(fraction, 0), 1);
         const n = (v) => +(box.c + (v - 50) * box.k).toFixed(2);
+        // Sand settles on a facet's floor and rises to its share of the height.
+        const settle = (pts, part) => {
+          if (part < 0.01) return [];
+          const ys = pts.map((q) => q[1]);
+          const floor = Math.max(...ys);
+          return sandBelow(pts, floor - (floor - Math.min(...ys)) * part);
+        };
+        const d = (pts) =>
+          pts.length > 2
+            ? "M" + pts.map((q) => `${n(q[0])} ${n(q[1])}`).join("L") + "Z"
+            : "";
+        const top = settle(SAND_OUTLINES[0], 1 - share);
+        const pile = settle(SAND_OUTLINES[1], share);
+        const pileY = pile.length ? Math.min(...pile.map((q) => q[1])) : 89;
         const s = box.stream;
         return {
-          top:
-            top > 0.2
-              ? `M${n(50 - topW)} ${n(38.3 - top)}H${n(50 + topW)}L${n(50)} ${n(38.3)}Z`
+          top: d(top),
+          pile: d(pile),
+          stream:
+            running && share < 1
+              ? `M${n(50 - s)} ${n(47)}H${n(50 + s)}V${n(pileY)}H${n(50 - s)}Z`
               : "",
-          pile:
-            pile > 0.2
-              ? `M${n(34.1)} ${n(85.5)}H${n(65.9)}L${n(50 + pileW)} ${n(pileY)}H${n(50 - pileW)}Z`
-              : "",
-          stream: running
-            ? `M${n(50 - s)} ${n(38.3)}H${n(50 + s)}V${n(pileY)}H${n(50 - s)}Z`
-            : "",
         };
       }
 
+      const SAND_GLASS_PATH = sandGlass(SAND_MARK_BOX);
+
       /**
        * Returns the dynamic favicon SVG for the current timer state: the
-       * sand mark in the state's colour, on the black of the app icon. Its
-       * glass is drawn heavier than the header's so it holds at 16px.
+       * sand mark on the black of the app icon, its glass a white tint and
+       * its sand in the state's colour.
        * @param {string} color
        * @param {number} fraction
        * @param {boolean} running
        */
       function getFaviconSVG(color, fraction, running) {
         const c = encodeURIComponent(color);
-        const sand = sandPaths(fraction, running);
+        const sand = sandPaths(fraction, running, SAND_ICON_BOX);
         const grains = [sand.top, sand.pile, sand.stream]
           .filter(Boolean)
           .map((d) => `<path d='${d}'/>`)
           .join("");
-        return `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-20 -20 140 140'><rect x='-20' y='-20' width='140' height='140' fill='%23000000'/><g fill='${c}'>${grains}</g><path d='${SAND_GLASS}' fill='none' stroke='${c}' stroke-width='6.5' stroke-linejoin='round'/></svg>`;
+        return `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-5 -5 110 110'><rect x='-5' y='-5' width='110' height='110' fill='%23000000'/><path d='${SAND_GLASS_PATH}' fill='%23ffffff' fill-opacity='0.22'/><g fill='${c}'>${grains}</g></svg>`;
       }
 
       /* The live marks -- the header's and the phone tab bar's timer icon --
