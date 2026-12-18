@@ -11875,6 +11875,26 @@
           -webkit-overflow-scrolling: touch;
         }
 
+        /* A dialog's scrim, lent to its own layer while the dialog is dragged
+           (see dragVeil): thinned by opacity, never by repainting the
+           overlay's background. Behind the panel, over nothing else. */
+        .m-drag-veil {
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          background: var(--scrim);
+          opacity: 0;
+          pointer-events: none;
+        }
+
+        body .modal-overlay.is-dragging {
+          background-color: transparent !important;
+        }
+
+        .modal-overlay.is-dragging > .m-drag-veil {
+          opacity: 1;
+        }
+
         /* A sheet rises only once it has been painted (see riseWhenPainted).
            Shown, it waits a frame in place and all but transparent while its
            content and glass are drawn; .is-rising then starts the rise with
@@ -13577,16 +13597,8 @@
           transition: transform var(--m-exit-dur, 0.26s) var(--ease-sheet) !important;
         }
 
-        /* While a sheet is dragged down its scrim thins in step with it,
-           written inline by bindSheetDrag() -- a plain background-color on
-           the overlay, never an inherited custom property, which would send
-           a style pass through the whole dialog on every frame of the drag.
-
-           A drag let go short of dismissing: the scrim settles back with the
-           sheet instead of snapping. */
-        body .modal-overlay.is-settling {
-          transition: background-color 0.3s ease !important;
-        }
+        /* While a sheet is dragged down its scrim thins in step with it, on
+           a layer of its own (.m-drag-veil, see dragVeil). */
       }
 
       /* The break reminder fades back up where it came from. */
@@ -13847,7 +13859,7 @@
           --m-exit-dur: 0.01ms !important;
         }
 
-        body .modal-overlay.is-settling {
+        .m-drag-veil {
           transition: none !important;
         }
       }
@@ -57489,57 +57501,6 @@
             });
           }
 
-          // Touch drag-down gesture to dismiss sheet
-          const sheet = el("m-sheet");
-          const sheetHead = el("m-sheet-head");
-          if (sheet && sheetHead) {
-            let startY = 0;
-            let currentDeltaY = 0;
-            let isDragging = false;
-
-            sheetHead.addEventListener(
-              "touchstart",
-              function (e) {
-                if (e.touches.length !== 1) return;
-                startY = e.touches[0].clientY;
-                currentDeltaY = 0;
-                isDragging = true;
-                sheet.style.transition = "none";
-              },
-              { passive: true },
-            );
-
-            sheetHead.addEventListener(
-              "touchmove",
-              function (e) {
-                if (!isDragging) return;
-                const currentY = e.touches[0].clientY;
-                currentDeltaY = currentY - startY;
-                if (currentDeltaY > 0) {
-                  sheet.style.transform = "translateY(" + currentDeltaY + "px)";
-                }
-              },
-              { passive: true },
-            );
-
-            function endDrag(cancelled) {
-              if (!isDragging) return;
-              isDragging = false;
-              sheet.style.transition = "";
-              sheet.style.transform = "";
-              if (!cancelled && currentDeltaY > 70) {
-                closeSheet();
-              }
-            }
-
-            sheetHead.addEventListener("touchend", function () {
-              endDrag(false);
-            });
-            sheetHead.addEventListener("touchcancel", function () {
-              endDrag(true);
-            });
-          }
-
           // A tool click either raises a dialog or completes an action, and the sheet's fate differs
           // between the two.
           const sheetBody = el("m-sheet-body");
@@ -57670,6 +57631,63 @@
           let height = 0;
           let dragging = false;
           let samples = [];
+          let frame = 0;
+          let heading = 0;
+          let shown = null;
+
+          /* Where the finger is at `now`, from the touches around it. The
+             sheet is drawn once a frame from rAF, not from the events: iOS
+             delivers touches on a cadence of its own, at 60Hz on some
+             screens and late whenever the page is busy, and a sheet written
+             only from them stood still on any frame no touch arrived for,
+             then jumped to catch up. Read a few milliseconds in the past,
+             the finger's path is between two known touches and is
+             interpolated; past the newest touch it is carried on at the
+             finger's speed for at most a frame, and not at all once the
+             finger has paused. */
+          function fingerAt(now) {
+            const n = samples.length;
+            const last = samples[n - 1];
+            const at = now - 4;
+            let i = n - 2;
+            while (i > 0 && last.t - samples[i].t < 8) i--;
+            const from = samples[Math.max(0, i)];
+            const span = last.t - from.t;
+            const speed = span > 0 ? (last.y - from.y) / span : 0;
+            heading = Math.abs(speed) < 0.02 ? 0 : Math.sign(speed);
+            for (let j = n - 1; j > 0; j--) {
+              const a = samples[j - 1];
+              const b = samples[j];
+              if (a.t <= at && at <= b.t && b.t > a.t) {
+                return a.y + ((b.y - a.y) * (at - a.t)) / (b.t - a.t);
+              }
+            }
+            if (n < 2 || at <= last.t || at - last.t > 40) return last.y;
+            return last.y + speed * Math.min(at - last.t, 8);
+          }
+
+          /* A guess that ran ahead of a slowing finger is never walked back
+             against the way the finger is going: the sheet waits for the
+             finger instead, which reads as smooth where a step back
+             shudders. */
+          function draw(now) {
+            frame = 0;
+            if (!dragging) return;
+            let y = fingerAt(now);
+            if (shown !== null) {
+              const back = (y - shown) * heading < 0;
+              if (back || (!heading && Math.abs(y - shown) < 3)) y = shown;
+            }
+            shown = y;
+            hooks.move(Math.max(0, y - startY), height);
+            frame = requestAnimationFrame(draw);
+          }
+
+          // Event time where the browser gives one on the same clock as rAF.
+          function stamp(e) {
+            const now = performance.now();
+            return Math.abs(e.timeStamp - now) < 1000 ? e.timeStamp : now;
+          }
 
           surface.addEventListener(
             "touchstart",
@@ -57679,7 +57697,8 @@
               startY = e.touches[0].clientY;
               delta = 0;
               height = surface.getBoundingClientRect().height || 1;
-              samples = [{ y: startY, t: e.timeStamp }];
+              samples = [{ y: startY, t: stamp(e) }];
+              shown = null;
               dragging = true;
             },
             { passive: true },
@@ -57691,21 +57710,20 @@
               if (!dragging) return;
               if (hooks.abort && hooks.abort(e)) {
                 dragging = false;
+                cancelAnimationFrame(frame);
+                frame = 0;
                 hooks.settle(false, 0);
                 return;
               }
               const y = e.touches[0].clientY;
-              samples.push({ y: y, t: e.timeStamp });
-              while (samples.length > 2 && e.timeStamp - samples[0].t > 100) {
+              const t = stamp(e);
+              samples.push({ y: y, t: t });
+              while (samples.length > 2 && t - samples[0].t > 100) {
                 samples.shift();
               }
               delta = Math.max(0, y - startY);
               if (delta > 0 && e.cancelable) e.preventDefault();
-              /* Drawn straight from the event, as the sheets always were: the
-                 browser already hands over one move per frame, and holding it
-                 for a later frame only puts the sheet behind the finger. The
-                 write is a transform, so nothing is laid out or painted. */
-              hooks.move(delta, height);
+              if (delta > 0 && !frame) frame = requestAnimationFrame(draw);
             },
             { passive: false },
           );
@@ -57713,6 +57731,8 @@
           const end = (cancelled) => {
             if (!dragging) return;
             dragging = false;
+            cancelAnimationFrame(frame);
+            frame = 0;
             const first = samples[0];
             const last = samples[samples.length - 1];
             const dt = last.t - first.t;
@@ -57773,6 +57793,35 @@
 
           let settleTimer = 0;
 
+          /* A dialog's scrim is its overlay's background, and thinning that
+             under the finger repainted the whole screen on every frame of
+             the drag. For the length of a drag the scrim is lent to a layer
+             of its own (.m-drag-veil) and thinned by opacity, which the
+             compositor does alone; it is handed back unchanged once the
+             sheet has settled or gone. */
+          function dragVeil(overlay) {
+            let veil = overlay._dragVeil;
+            if (!veil) {
+              veil = document.createElement("div");
+              veil.className = "m-drag-veil";
+              veil.setAttribute("aria-hidden", "true");
+              overlay.prepend(veil);
+              overlay._dragVeil = veil;
+            }
+            if (!overlay.classList.contains("is-dragging")) {
+              overlay.classList.add("is-dragging");
+            }
+            return veil;
+          }
+
+          function releaseVeil(overlay) {
+            const veil = overlay._dragVeil;
+            if (!veil || !overlay.classList.contains("is-dragging")) return;
+            overlay.classList.remove("is-dragging");
+            veil.style.transition = "";
+            veil.style.opacity = "";
+          }
+
           document.querySelectorAll(".modal-container").forEach((container) => {
             if (container._touchDragBound) return;
             container._touchDragBound = true;
@@ -57790,41 +57839,50 @@
                 container.style.transform = y
                   ? `translate3d(0, ${y}px, 0)`
                   : "";
-                if (overlay) {
-                  if (overlay.classList.contains("is-settling")) {
-                    overlay.classList.remove("is-settling");
-                  }
-                  /* Not over the Settings & Tools sheet, whose scrim this
-                     dialog is standing in for and must hand back whole. */
-                  if (!document.body.classList.contains("m-sheet-open")) {
-                    const left = Math.round(
-                      (1 - Math.min(1, y / height)) * 100,
-                    );
-                    overlay.style.backgroundColor = `color-mix(in srgb, var(--scrim) ${left}%, transparent)`;
-                  }
+                /* Not over the Settings & Tools sheet, whose scrim this
+                   dialog is standing in for and must hand back whole. */
+                if (
+                  overlay &&
+                  !document.body.classList.contains("m-sheet-open")
+                ) {
+                  const veil = dragVeil(overlay);
+                  veil.style.transition = "none";
+                  veil.style.opacity = String(1 - Math.min(1, y / height));
                 }
               },
               settle: (dismiss, ms) => {
                 const closer = closerFor(overlay);
+                const veil =
+                  overlay && overlay.classList.contains("is-dragging")
+                    ? overlay._dragVeil
+                    : null;
                 container.style.transform = "";
-                if (overlay) overlay.style.backgroundColor = "";
                 if (dismiss && closer) {
                   /* The exit rule (MOTION: EXITS) carries the sheet the rest
-                     of the way from where the finger left it. */
+                     of the way from where the finger left it, and the veil
+                     takes the scrim out at the same pace. */
                   container.style.transition = "";
                   overlay.style.setProperty("--m-exit-dur", `${ms}ms`);
+                  if (veil) {
+                    veil.style.transition = `opacity ${ms}ms ease`;
+                    veil.style.opacity = "0";
+                  }
                   closer();
                   settleTimer = setTimeout(() => {
                     overlay.style.removeProperty("--m-exit-dur");
+                    releaseVeil(overlay);
                   }, ms + 50);
                   if (!isModalVisible(overlay)) return;
                   overlay.style.removeProperty("--m-exit-dur");
                 }
                 container.style.transition = "transform 0.3s var(--ease-sheet)";
-                if (overlay) overlay.classList.add("is-settling");
+                if (veil) {
+                  veil.style.transition = "opacity 0.3s ease";
+                  veil.style.opacity = "1";
+                }
                 settleTimer = setTimeout(() => {
                   container.style.transition = "";
-                  if (overlay) overlay.classList.remove("is-settling");
+                  if (overlay) releaseVeil(overlay);
                 }, 320);
               },
             });
