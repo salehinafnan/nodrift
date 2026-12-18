@@ -11330,6 +11330,19 @@
             visibility 0s linear 0s;
         }
 
+        /* Primed: on screen as far as the renderer is concerned, still parked
+           below the edge. The tab bar primes the sheet the moment Settings &
+           Tools is pressed (see primeSheet), so its content is styled, laid
+           out and painted, and its glass built, before it is asked to move.
+           Left to the opening frame, that work held the first 50-65ms of the
+           rise off the screen and the sheet appeared already halfway up. */
+        body.m-sheet-primed #m-sheet {
+          visibility: visible;
+          transition:
+            transform 0.28s var(--ease-sheet),
+            visibility 0s linear 0s;
+        }
+
         body.m-sheet-open #m-sheet {
           transform: translateY(0);
           visibility: visible;
@@ -13510,7 +13523,10 @@
             display var(--m-exit-dur, 0.26s) allow-discrete !important;
         }
 
-        body.m-sheet-open .modal-overlay:not(.is-shown) {
+        /* Keyed on the prime rather than the open, so the 22 dialogs this
+           restyles do it while Settings & Tools is pressed, not in the frame
+           the sheet starts to rise. Every open primes first. */
+        body.m-sheet-primed .modal-overlay:not(.is-shown) {
           transition: display var(--m-exit-dur, 0.26s) allow-discrete !important;
         }
 
@@ -56607,8 +56623,14 @@
 
         /* ---- sheet -------------------------------------------------------- */
 
-        function openSheet() {
+        /* Everything the sheet needs before it can move, done ahead of the
+           frame that moves it (see body.m-sheet-primed): the tab bar calls
+           this on the press of Settings & Tools, and openSheet() calls it
+           itself when nothing did. */
+        function primeSheet() {
           if (!state.active) return;
+          const body = document.body;
+          if (body.classList.contains("m-sheet-primed")) return;
           /* The two preference rows read the schedule and the formats. The
              funnels keep them current while the sheet is open; this, while
              it was not. */
@@ -56618,6 +56640,35 @@
           if (typeof window.renderWorkWeekSettings === "function") {
             window.renderWorkWeekSettings();
           }
+          body.classList.add("m-sheet-primed");
+        }
+
+        // A press that did not end on Settings & Tools.
+        function unprimeSheet() {
+          if (document.body.classList.contains("m-sheet-open")) return;
+          document.body.classList.remove("m-sheet-primed");
+        }
+
+        /* Opens the sheet once it has had a frame to be primed in, so a
+           route that did not prime it on a press still rises from the
+           first frame. */
+        function openSheetPrimed() {
+          if (document.body.classList.contains("m-sheet-primed")) {
+            openSheet();
+            return;
+          }
+          primeSheet();
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              if (document.body.classList.contains("m-sheet-primed"))
+                openSheet();
+            }),
+          );
+        }
+
+        function openSheet() {
+          if (!state.active) return;
+          primeSheet();
           document.body.classList.add("m-sheet-open");
           const btn = el("m-more-btn");
           if (btn) btn.setAttribute("aria-expanded", "true");
@@ -56625,7 +56676,7 @@
         }
 
         function closeSheet() {
-          document.body.classList.remove("m-sheet-open");
+          document.body.classList.remove("m-sheet-open", "m-sheet-primed");
           const btn = el("m-more-btn");
           if (btn) btn.setAttribute("aria-expanded", "false");
           if (typeof window.closeAdjustPopup === "function")
@@ -56637,7 +56688,7 @@
 
         function toggleSheet() {
           if (document.body.classList.contains("m-sheet-open")) closeSheet();
-          else openSheet();
+          else openSheetPrimed();
         }
 
         /* Returns focus to the tool that raised a dialog, once that dialog is dismissed. */
@@ -56904,20 +56955,29 @@
 
            Held, the capsule lifts into a lens that follows the finger across
            the bar, and letting go settles it on the nearest tab and opens
-           that tab. A tap is the same gesture with no slide, so it lands
-           where it always did. Springs, stepped in rAF, drive the lens and
-           the icons' scale by transform alone, so every frame stays on the
-           compositor; the stylesheet takes the lens back once it is at rest
-           on the pane, where body[data-mpane] already puts it. */
+           that tab. A tap sends it there the same way, lifted for the trip.
+
+           Two engines, one spring. While the finger is down a spring stepped
+           in rAF tracks it, since only script can follow a finger. Once it
+           lets go the rest of the motion is known, so the same spring is
+           solved ahead and handed to the compositor as a Web Animation: the
+           pane switch that follows restyles the page and draws its list, and
+           on the main thread that held the lens still for several frames,
+           just as it moved fastest. The pane switches a frame after the
+           animation is committed. The stylesheet takes the lens back once it
+           is at rest on the pane, where body[data-mpane] already puts it. */
         function bindTabbarSlide(bar) {
           const lens = bar.querySelector(".m-lens");
           if (!lens || typeof bar.setPointerCapture !== "function") return;
+          if (typeof lens.animate !== "function") return;
           const tabs = Array.prototype.slice.call(
             bar.querySelectorAll(".m-tab"),
           );
           const LIFT_X = 0.12;
           const LIFT_Y = 0.3;
           const MAGNIFY = 0.16;
+          // The solved motion is sampled at 120Hz, the fastest panel it meets.
+          const STEP = 1000 / 120;
           let slots = [];
           let pad = 0;
           let lensW = 0;
@@ -56936,7 +56996,7 @@
           let startX = 0;
           let fingerX = 0;
           let downAt = 0;
-          let trip = false;
+          let glide = null;
 
           // Measured on each press: the bar can change width with the screen.
           function measure() {
@@ -56986,72 +57046,64 @@
             over = i;
           }
 
+          function lensTransform(px, v, l) {
+            const squish = Math.min(Math.abs(v) / 2600, 0.14);
+            const sx = (1 + LIFT_X * l) * (1 + squish);
+            const sy = (1 + LIFT_Y * l) * (1 - squish * 0.6);
+            return (
+              "translate3d(" +
+              px.toFixed(2) +
+              "px,0,0) scale(" +
+              sx.toFixed(4) +
+              "," +
+              sy.toFixed(4) +
+              ")"
+            );
+          }
+
+          function magnify(i, px, l) {
+            const near = Math.max(
+              0,
+              1 - Math.abs(slots[i].mid - (px + pad + lensW / 2)) / lensW,
+            );
+            return 1 + MAGNIFY * l * near;
+          }
+
           function draw() {
-            const squish = Math.min(Math.abs(vx) / 2600, 0.14);
-            const sx = (1 + LIFT_X * lift) * (1 + squish);
-            const sy = (1 + LIFT_Y * lift) * (1 - squish * 0.6);
-            lens.style.transform =
-              "translate3d(" + x + "px,0,0) scale(" + sx + "," + sy + ")";
-            const mid = x + pad + lensW / 2;
+            lens.style.transform = lensTransform(x, vx, lift);
             for (let i = 0; i < tabs.length; i++) {
-              const near = Math.max(
-                0,
-                1 - Math.abs(slots[i].mid - mid) / lensW,
-              );
               tabs[i].firstElementChild.style.transform =
-                "scale(" + (1 + MAGNIFY * lift * near) + ")";
+                "scale(" + magnify(i, x, lift).toFixed(4) + ")";
             }
           }
 
           function settle() {
             cancelAnimationFrame(frame);
             frame = 0;
-            trip = false;
             bar.classList.remove("m-lifted");
             lens.style.transform = "";
             tabs.forEach((tab) => (tab.firstElementChild.style.transform = ""));
-            // One frame with transitions still off, so the stylesheet's own
+            // A frame with transitions still off, so the stylesheet's own
             // transform takes over in place rather than sliding to itself.
-            requestAnimationFrame(() => {
-              if (!pointer && !frame) bar.classList.remove("m-driven");
-            });
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                if (pointer === null && !frame && !glide)
+                  bar.classList.remove("m-driven");
+              }),
+            );
           }
 
-          // Damped springs, sub-stepped so a stiff one stays stable at any
-          // frame rate. Held, the lens tracks tightly; let go, it settles a
-          // little softer, with a touch of overshoot.
+          // While held: tracks the finger tightly, the lens lifted.
           function step(now) {
             let dt = Math.min((now - last) / 1000, 1 / 30);
             last = now;
-            // A tap's trip takes as long as the capsule's own slide did.
-            const k = pointer !== null ? 900 : trip ? 240 : 420;
-            const c = pointer !== null ? 52 : trip ? 25 : 30;
-            const kl = 520;
-            const cl = 32;
-            // A tap's trip: lifted while far, set down as it nears the tab.
-            const far = Math.abs(tx - x) / (lensW * 0.5);
-            if (trip && far < 0.4) {
-              trip = false;
-              bar.classList.remove("m-lifted");
-            }
-            const goal = pointer !== null ? 1 : trip ? Math.min(1, far) : 0;
             while (dt > 0) {
               const h = Math.min(dt, 1 / 240);
-              vx += (k * (tx - x) - c * vx) * h;
+              vx += (900 * (tx - x) - 52 * vx) * h;
               x += vx * h;
-              vLift += (kl * (goal - lift) - cl * vLift) * h;
+              vLift += (520 * (1 - lift) - 32 * vLift) * h;
               lift += vLift * h;
               dt -= h;
-            }
-            if (
-              pointer === null &&
-              Math.abs(tx - x) < 0.3 &&
-              Math.abs(vx) < 4 &&
-              Math.abs(lift) < 0.003 &&
-              Math.abs(vLift) < 0.05
-            ) {
-              settle();
-              return;
             }
             draw();
             frame = requestAnimationFrame(step);
@@ -57063,11 +57115,123 @@
             frame = requestAnimationFrame(step);
           }
 
-          /* A press becomes a slide once the finger moves or stays down a
-             moment. Until then it is a tap, and a tap is left exactly as it
-             always was: the pane changes and the stylesheet slides the
-             capsule there. So a tap on Settings & Tools never sets the lens
-             moving just as the bar drops away. */
+          /* Hands the motion from here to `to` to the compositor. `trip`
+             lifts the lens while it is far from the tab and sets it down as
+             it nears; otherwise the lift only falls. The lift is critically
+             damped, so the lens never dips below its own size on landing. */
+          function glideTo(to, trip) {
+            stopGlide();
+            cancelAnimationFrame(frame);
+            frame = 0;
+            tx = to;
+            if (prefersReducedMotion()) {
+              x = tx;
+              vx = lift = vLift = 0;
+              settle();
+              return;
+            }
+            const samples = [];
+            let liftOff = -1;
+            let peaked = false;
+            for (let n = 0; n < 240; n++) {
+              samples.push([x, vx, lift, vLift]);
+              const far = Math.abs(tx - x) / (lensW * 0.5);
+              if (lift > 0.35) peaked = true;
+              if (liftOff === -1 && far < 0.4 && (peaked ? lift < 0.35 : !trip))
+                liftOff = n;
+              if (
+                n > 0 &&
+                Math.abs(tx - x) < 0.3 &&
+                Math.abs(vx) < 4 &&
+                lift < 0.003 &&
+                Math.abs(vLift) < 0.05
+              )
+                break;
+              const goal = trip ? Math.min(1, far) : 0;
+              for (let k = 0; k < 4; k++) {
+                const h = 1 / 480;
+                vx += (240 * (tx - x) - 25 * vx) * h;
+                x += vx * h;
+                vLift += (700 * (goal - lift) - 53 * vLift) * h;
+                lift += vLift * h;
+                if (lift < 0) {
+                  lift = 0;
+                  vLift = Math.max(0, vLift);
+                }
+              }
+            }
+            const end = [tx, 0, 0, 0];
+            samples.push(end);
+            x = tx;
+            vx = lift = vLift = 0;
+            const duration = (samples.length - 1) * STEP;
+            const opts = { duration: duration, easing: "linear" };
+            // What shows once the animations end, until settle() hands over.
+            lens.style.transform = lensTransform(tx, 0, 0);
+            const anims = [
+              lens.animate(
+                samples.map((q) => ({
+                  transform: lensTransform(q[0], q[1], q[2]),
+                })),
+                opts,
+              ),
+            ];
+            for (let i = 0; i < tabs.length; i++) {
+              tabs[i].firstElementChild.style.transform = "";
+              const scales = samples.map((q) => magnify(i, q[0], q[2]));
+              if (Math.max.apply(null, scales) > 1.001) {
+                anims.push(
+                  tabs[i].animate(
+                    scales.map((v) => ({
+                      transform: "scale(" + v.toFixed(4) + ")",
+                    })),
+                    opts,
+                  ),
+                );
+              }
+            }
+            const g = {
+              anims: anims,
+              samples: samples,
+              timer: setTimeout(
+                () => bar.classList.remove("m-lifted"),
+                (liftOff === -1 ? samples.length - 1 : liftOff) * STEP,
+              ),
+            };
+            glide = g;
+            anims[0].onfinish = function () {
+              if (glide !== g) return;
+              glide = null;
+              settle();
+            };
+          }
+
+          // Stops a glide where it is, and takes the lens back to script.
+          function stopGlide() {
+            if (!glide) return;
+            const g = glide;
+            glide = null;
+            clearTimeout(g.timer);
+            const t = g.anims[0].currentTime || 0;
+            const q =
+              g.samples[Math.min(g.samples.length - 1, Math.floor(t / STEP))];
+            x = q[0];
+            vx = q[1];
+            lift = q[2];
+            vLift = q[3];
+            draw();
+            g.anims.forEach((a) => a.cancel());
+          }
+
+          function commit(pane) {
+            lastGesture = performance.now();
+            requestAnimationFrame(() => setTimeout(() => setPane(pane), 0));
+          }
+
+          /* A press becomes a slide once the finger moves, or stays down a
+             moment anywhere but on Settings & Tools: that tab opens a sheet
+             instead of a pane, and a lens lifted under the finger would
+             still be settling while the bar drops away beneath the sheet. */
           function engage() {
             clearTimeout(holdTimer);
             if (engaged || pointer === null) return;
@@ -57079,8 +57243,10 @@
           }
 
           function drive() {
-            trip = false;
-            bar.classList.remove("m-lifted");
+            if (glide) {
+              stopGlide();
+              return;
+            }
             if (bar.classList.contains("m-driven")) return;
             // Pick up from wherever the stylesheet left the lens.
             x = restingX();
@@ -57097,77 +57263,66 @@
             setOver(nearest(tx + pad + lensW / 2));
           }
 
-          function release(commit) {
+          function release(ok) {
             clearTimeout(holdTimer);
             const id = pointer;
             pointer = null;
             if (bar.hasPointerCapture(id)) bar.releasePointerCapture(id);
+            const i = engaged ? over : downAt;
+            const pane = ok && i !== -1 ? slots[i].pane : null;
+            // After the lens's motion is committed, like the pane switch.
+            if (pane !== "tools") {
+              requestAnimationFrame(() =>
+                setTimeout(() => {
+                  if (pointer === null) unprimeSheet();
+                }, 0),
+              );
+            }
+
             if (!engaged) {
-              if (!commit) return;
-              lastGesture = performance.now();
-              const pane = slots[downAt].pane;
+              if (!pane) return;
               if (pane === "tools") {
-                setPane(pane);
-                return;
-              }
-              if (prefersReducedMotion()) {
-                // Still settling from a slide: send it on instead.
-                if (frame) {
-                  x = tx = slots[downAt].x;
-                  vx = lift = vLift = 0;
-                }
+                lastGesture = performance.now();
                 setPane(pane);
                 return;
               }
               drive();
-              tx = slots[downAt].x;
               bar.classList.add("m-lifted");
-              if (Math.abs(tx - x) < lensW * 0.35) {
+              if (Math.abs(slots[i].x - x) < lensW * 0.35) {
                 // The tab already showing: a lift and set-down in place.
                 vLift += 12;
-                setTimeout(() => {
-                  if (!trip) bar.classList.remove("m-lifted");
-                }, 160);
+                glideTo(slots[i].x);
               } else {
-                trip = true;
+                glideTo(slots[i].x, true);
               }
-              run();
-              setPane(pane);
+              commit(pane);
               return;
             }
+
             engaged = false;
-            bar.classList.remove("m-held");
-            const i = over;
-            setOver(-1);
-            if (!commit || i === -1) {
-              tx = restingX();
-              run();
-              return;
-            }
-            lastGesture = performance.now();
-            const pane = slots[i].pane;
             if (pane === "tools") {
-              /* The bar drops away under the sheet, and nothing on it may
-                 move while it goes (see MOTION). Hold the lens where the
-                 finger left it and put it back once the bar is gone. */
+              /* Nothing on the bar may change while it drops away under
+                 the sheet (see MOTION): the lens stays exactly as the finger
+                 left it and is put back once the bar is gone. */
               cancelAnimationFrame(frame);
               frame = 0;
+              lastGesture = performance.now();
               setPane(pane);
               setTimeout(() => {
                 if (pointer !== null) return;
+                bar.classList.remove("m-held");
+                setOver(-1);
                 x = tx = restingX();
                 vx = lift = vLift = 0;
                 settle();
-              }, 360);
+              }, 420);
               return;
             }
-            tx = slots[i].x;
-            if (prefersReducedMotion()) {
-              x = tx;
-              vx = lift = vLift = 0;
-            }
-            run();
-            setPane(pane);
+            bar.classList.remove("m-held");
+            setOver(-1);
+            bar.classList.add("m-lifted");
+            glideTo(pane ? slots[i].x : restingX());
+            if (pane) commit(pane);
           }
 
           bar.addEventListener("pointerdown", function (e) {
@@ -57179,7 +57334,8 @@
             measure();
             startX = fingerX = e.clientX;
             downAt = nearest(follow(fingerX) + pad + lensW / 2);
-            holdTimer = setTimeout(engage, 140);
+            if (slots[downAt].pane === "tools") primeSheet();
+            else holdTimer = setTimeout(engage, 140);
           });
 
           bar.addEventListener("pointermove", function (e) {
