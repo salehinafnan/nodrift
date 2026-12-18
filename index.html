@@ -13621,7 +13621,22 @@
           left: var(--m-tabbar-pad);
           width: calc((100% - 2 * var(--m-tabbar-pad) - 4 * 2px) / 5);
           border-radius: calc(var(--m-tabbar-radius) - var(--m-tabbar-pad));
-          background: var(--accent-wash);
+          /* Stronger than the wash every other tinted surface takes, with an
+             accent ring and a lit top edge, so the current tab still reads
+             with the screen dimmed (reduced white point, night shift). The
+             dark themes take more fill; the light ones need less. */
+          --m-lens-mix: 14%;
+          --m-lens-lit: rgba(255, 255, 255, 0.6);
+          background-color: color-mix(
+            in srgb,
+            var(--accent-blue) var(--m-lens-mix),
+            transparent
+          );
+          box-shadow:
+            inset 0 1px 0 var(--m-lens-lit),
+            inset 0 0 0 1px
+              color-mix(in srgb, var(--accent-blue) 30%, transparent),
+            0 0 0 1px transparent;
           opacity: 0;
           transition:
             transform var(--motion-slow) var(--ease-sheet),
@@ -13629,6 +13644,27 @@
             background-color var(--motion-base) ease,
             box-shadow var(--motion-base) ease;
           pointer-events: none;
+        }
+
+        :root[data-theme="sf-dark"] #m-tabbar .m-lens,
+        :root[data-theme="vercel-dark"] #m-tabbar .m-lens {
+          --m-lens-mix: 20%;
+          --m-lens-lit: rgba(255, 255, 255, 0.1);
+        }
+
+        /* The lens's sheen, faded rather than swapped: a gradient can't
+           transition, its opacity can. */
+        #m-tabbar .m-lens::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          background: linear-gradient(
+            rgba(255, 255, 255, 0.22),
+            transparent 55%
+          );
+          opacity: 0;
+          transition: opacity var(--motion-base) ease;
         }
 
         body[data-mpane] #m-tabbar .m-lens {
@@ -13649,7 +13685,8 @@
 
         /* Press and slide (see bindTabbarSlide). Held, the capsule lifts
            into a lens that follows the finger across the bar and lets go
-           onto the nearest tab. No backdrop filter of its own: it sits in
+           onto the nearest tab; a tap lifts it the same way for the trip
+           (.m-lifted) and sets it down on arrival. No backdrop filter of its own: it sits in
            the bar's, and glass never nests (see 3.25). The lift is a
            brighter tint, a lit rim and a shadow, all read from the theme. */
         #m-tabbar {
@@ -13657,14 +13694,19 @@
           -webkit-touch-callout: none;
         }
 
-        #m-tabbar.m-held {
+        #m-tabbar.m-held,
+        #m-tabbar.m-lifted {
           overflow: visible;
         }
 
-        #m-tabbar.m-held .m-lens {
-          background:
-            linear-gradient(rgba(255, 255, 255, 0.22), transparent 55%),
-            var(--accent-wash);
+        #m-tabbar.m-held .m-lens::before,
+        #m-tabbar.m-lifted .m-lens::before {
+          opacity: 1;
+        }
+
+        #m-tabbar.m-held .m-lens,
+        #m-tabbar.m-lifted .m-lens {
+          background-color: var(--accent-wash);
           box-shadow:
             inset 0 1px 0 rgba(255, 255, 255, 0.5),
             inset 0 0 0 1px rgba(255, 255, 255, 0.28),
@@ -56894,6 +56936,7 @@
           let startX = 0;
           let fingerX = 0;
           let downAt = 0;
+          let trip = false;
 
           // Measured on each press: the bar can change width with the screen.
           function measure() {
@@ -56963,6 +57006,8 @@
           function settle() {
             cancelAnimationFrame(frame);
             frame = 0;
+            trip = false;
+            bar.classList.remove("m-lifted");
             lens.style.transform = "";
             tabs.forEach((tab) => (tab.firstElementChild.style.transform = ""));
             // One frame with transitions still off, so the stylesheet's own
@@ -56978,11 +57023,18 @@
           function step(now) {
             let dt = Math.min((now - last) / 1000, 1 / 30);
             last = now;
-            const k = pointer ? 900 : 420;
-            const c = pointer ? 52 : 30;
+            // A tap's trip takes as long as the capsule's own slide did.
+            const k = pointer !== null ? 900 : trip ? 240 : 420;
+            const c = pointer !== null ? 52 : trip ? 25 : 30;
             const kl = 520;
             const cl = 32;
-            const goal = pointer ? 1 : 0;
+            // A tap's trip: lifted while far, set down as it nears the tab.
+            const far = Math.abs(tx - x) / (lensW * 0.5);
+            if (trip && far < 0.4) {
+              trip = false;
+              bar.classList.remove("m-lifted");
+            }
+            const goal = pointer !== null ? 1 : trip ? Math.min(1, far) : 0;
             while (dt > 0) {
               const h = Math.min(dt, 1 / 240);
               vx += (k * (tx - x) - c * vx) * h;
@@ -56992,7 +57044,7 @@
               dt -= h;
             }
             if (
-              !pointer &&
+              pointer === null &&
               Math.abs(tx - x) < 0.3 &&
               Math.abs(vx) < 4 &&
               Math.abs(lift) < 0.003 &&
@@ -57020,15 +57072,20 @@
             clearTimeout(holdTimer);
             if (engaged || pointer === null) return;
             engaged = true;
-            if (!bar.classList.contains("m-driven")) {
-              // Pick up from wherever the stylesheet left the lens.
-              x = restingX();
-              vx = lift = vLift = 0;
-              bar.classList.add("m-driven");
-            }
+            drive();
             bar.classList.add("m-held");
             track();
             run();
+          }
+
+          function drive() {
+            trip = false;
+            bar.classList.remove("m-lifted");
+            if (bar.classList.contains("m-driven")) return;
+            // Pick up from wherever the stylesheet left the lens.
+            x = restingX();
+            vx = lift = vLift = 0;
+            bar.classList.add("m-driven");
           }
 
           function track() {
@@ -57049,11 +57106,32 @@
               if (!commit) return;
               lastGesture = performance.now();
               const pane = slots[downAt].pane;
-              // Still settling from a slide: send the spring on instead.
-              if (frame && pane !== "tools") {
-                tx = slots[downAt].x;
-                run();
+              if (pane === "tools") {
+                setPane(pane);
+                return;
               }
+              if (prefersReducedMotion()) {
+                // Still settling from a slide: send it on instead.
+                if (frame) {
+                  x = tx = slots[downAt].x;
+                  vx = lift = vLift = 0;
+                }
+                setPane(pane);
+                return;
+              }
+              drive();
+              tx = slots[downAt].x;
+              bar.classList.add("m-lifted");
+              if (Math.abs(tx - x) < lensW * 0.35) {
+                // The tab already showing: a lift and set-down in place.
+                vLift += 12;
+                setTimeout(() => {
+                  if (!trip) bar.classList.remove("m-lifted");
+                }, 160);
+              } else {
+                trip = true;
+              }
+              run();
               setPane(pane);
               return;
             }
