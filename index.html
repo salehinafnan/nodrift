@@ -13363,10 +13363,36 @@
           width: min(calc(100% - 2 * var(--m-inset)), 34rem);
         }
 
-        /* The sheet scrolls; the list inside it need not. */
-        .tl-list:not(.tl-compact) {
+        /* The timeline sheet grows with its rows up to half the screen, so
+           it stays within a thumb's reach; past that the list scrolls under
+           the title and the totals, which stay put. A screen shorter than
+           about 560px (a phone on its side) keeps a 20rem floor instead:
+           half of it would leave no room for a single row. The id and
+           !important outrank the phone sheet's own 88svh cap and its
+           overflow, the way #zone-picker-modal does; --vv-height still
+           holds it inside the visible band. */
+        #timeline-modal > .modal-container {
+          display: flex;
+          flex-direction: column;
+          max-height: min(
+            max(50svh, min(20rem, 88svh)),
+            var(--vv-height, 100svh)
+          ) !important;
+          overflow: hidden;
+        }
+
+        #timeline-modal .modal-header,
+        #timeline-modal .tl-summary,
+        #timeline-modal .tl-foot {
+          flex: none;
+        }
+
+        #timeline-modal .tl-list {
+          flex: 0 1 auto;
+          min-height: 0;
           max-height: none;
-          overflow: visible;
+          overflow-y: auto;
+          -webkit-overflow-scrolling: touch;
         }
       }
 
