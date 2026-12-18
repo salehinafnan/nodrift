@@ -420,8 +420,9 @@ nodrift/
 ├── sw.js                   Service worker: the page from cache, refreshed behind it
 ├── manifest.json           PWA manifest
 ├── icon.svg                App icon
-├── icon-192.png            App icon for Android and installed PWAs (also maskable)
+├── icon-192.png            App icon for Android and installed PWAs
 ├── icon-512.png            The same at 512px, for splash screens and stores
+├── icon-maskable-*.png     The same, drawn smaller to fit Android's circular masks
 ├── apple-touch-icon.png    The icon Safari uses for bookmarks and the home screen
 ├── vercel.json             Security headers for the hosted copy
 ├── supabase/
