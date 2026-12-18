@@ -13614,8 +13614,7 @@
            second movement inside the first. Keyed on the pane, the bar
            leaves and comes back exactly as it was. Moved by transform, which
            every engine runs on the compositor. */
-        #m-tabbar::before {
-          content: "";
+        #m-tabbar .m-lens {
           position: absolute;
           top: var(--m-tabbar-pad);
           bottom: var(--m-tabbar-pad);
@@ -13626,24 +13625,70 @@
           opacity: 0;
           transition:
             transform var(--motion-slow) var(--ease-sheet),
-            opacity var(--motion-base) ease;
+            opacity var(--motion-base) ease,
+            background-color var(--motion-base) ease,
+            box-shadow var(--motion-base) ease;
           pointer-events: none;
         }
 
-        body[data-mpane] #m-tabbar::before {
+        body[data-mpane] #m-tabbar .m-lens {
           opacity: 1;
         }
 
-        body[data-mpane="tasks"] #m-tabbar::before {
+        body[data-mpane="tasks"] #m-tabbar .m-lens {
           transform: translate3d(calc(100% + 2px), 0, 0);
         }
 
-        body[data-mpane="timer"] #m-tabbar::before {
+        body[data-mpane="timer"] #m-tabbar .m-lens {
           transform: translate3d(calc(200% + 4px), 0, 0);
         }
 
-        body[data-mpane="logbook"] #m-tabbar::before {
+        body[data-mpane="logbook"] #m-tabbar .m-lens {
           transform: translate3d(calc(300% + 6px), 0, 0);
+        }
+
+        /* Press and slide (see bindTabbarSlide). Held, the capsule lifts
+           into a lens that follows the finger across the bar and lets go
+           onto the nearest tab. No backdrop filter of its own: it sits in
+           the bar's, and glass never nests (see 3.25). The lift is a
+           brighter tint, a lit rim and a shadow, all read from the theme. */
+        #m-tabbar {
+          touch-action: none;
+          -webkit-touch-callout: none;
+        }
+
+        #m-tabbar.m-held {
+          overflow: visible;
+        }
+
+        #m-tabbar.m-held .m-lens {
+          background:
+            linear-gradient(rgba(255, 255, 255, 0.22), transparent 55%),
+            var(--accent-wash);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.5),
+            inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+            0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
+            var(--elev-1);
+        }
+
+        /* Script owns the lens and the icons' scale for the whole gesture. */
+        #m-tabbar.m-driven .m-lens,
+        #m-tabbar.m-driven .m-tab svg {
+          transition-property: background-color, box-shadow;
+        }
+
+        #m-tabbar.m-driven .m-tab:active {
+          transform: none;
+        }
+
+        /* While held, the accent follows the lens, not the pane. */
+        body #m-tabbar.m-held .m-tab[data-pane] {
+          color: var(--text-muted);
+        }
+
+        body #m-tabbar.m-held .m-tab.m-over {
+          color: var(--accent-blue);
         }
 
         /* Above the capsule, which is positioned and so would otherwise
@@ -21129,6 +21174,7 @@
 
     <!-- ===================================================================== MOBILE APP SHELL Inert on desktop: -->
     <nav id="m-tabbar" aria-label="Primary">
+      <span class="m-lens" aria-hidden="true"></span>
       <button
         class="m-tab"
         data-pane="insights"
@@ -56812,12 +56858,294 @@
           }
         }
 
+        /* ---- press and slide on the tab bar ----------------------------------
+
+           Held, the capsule lifts into a lens that follows the finger across
+           the bar, and letting go settles it on the nearest tab and opens
+           that tab. A tap is the same gesture with no slide, so it lands
+           where it always did. Springs, stepped in rAF, drive the lens and
+           the icons' scale by transform alone, so every frame stays on the
+           compositor; the stylesheet takes the lens back once it is at rest
+           on the pane, where body[data-mpane] already puts it. */
+        function bindTabbarSlide(bar) {
+          const lens = bar.querySelector(".m-lens");
+          if (!lens || typeof bar.setPointerCapture !== "function") return;
+          const tabs = Array.prototype.slice.call(
+            bar.querySelectorAll(".m-tab"),
+          );
+          const LIFT_X = 0.12;
+          const LIFT_Y = 0.3;
+          const MAGNIFY = 0.16;
+          let slots = [];
+          let pad = 0;
+          let lensW = 0;
+          let pointer = null;
+          let x = 0;
+          let vx = 0;
+          let tx = 0;
+          let lift = 0;
+          let vLift = 0;
+          let over = -1;
+          let frame = 0;
+          let last = 0;
+          let lastGesture = 0;
+          let engaged = false;
+          let holdTimer = 0;
+          let startX = 0;
+          let fingerX = 0;
+          let downAt = 0;
+
+          // Measured on each press: the bar can change width with the screen.
+          function measure() {
+            pad = lens.offsetLeft;
+            lensW = lens.offsetWidth;
+            slots = tabs.map((tab) => ({
+              x: tab.offsetLeft - pad,
+              mid: tab.offsetLeft + tab.offsetWidth / 2,
+              pane: tab.dataset.pane,
+            }));
+          }
+
+          function nearest(mid) {
+            let best = 0;
+            for (let i = 1; i < slots.length; i++) {
+              if (
+                Math.abs(slots[i].mid - mid) < Math.abs(slots[best].mid - mid)
+              )
+                best = i;
+            }
+            return best;
+          }
+
+          // The lens centre under the finger, with a soft give past either end.
+          function follow(clientX) {
+            const r = bar.getBoundingClientRect();
+            const lo = slots[0].x;
+            const hi = slots[slots.length - 1].x;
+            const want = clientX - r.left - pad - lensW / 2;
+            const past = want < lo ? want - lo : want > hi ? want - hi : 0;
+            const give = Math.sign(past) * Math.min(Math.abs(past) * 0.25, 10);
+            return Math.min(hi, Math.max(lo, want)) + give;
+          }
+
+          function restingX() {
+            const i = tabs.findIndex(
+              (tab) => tab.dataset.pane === document.body.dataset.mpane,
+            );
+            return i === -1 ? 0 : slots[i].x;
+          }
+
+          function setOver(i) {
+            if (i === over) return;
+            if (over !== -1) tabs[over].classList.remove("m-over");
+            if (i !== -1) tabs[i].classList.add("m-over");
+            if (over !== -1 && i !== -1) haptic(6);
+            over = i;
+          }
+
+          function draw() {
+            const squish = Math.min(Math.abs(vx) / 2600, 0.14);
+            const sx = (1 + LIFT_X * lift) * (1 + squish);
+            const sy = (1 + LIFT_Y * lift) * (1 - squish * 0.6);
+            lens.style.transform =
+              "translate3d(" + x + "px,0,0) scale(" + sx + "," + sy + ")";
+            const mid = x + pad + lensW / 2;
+            for (let i = 0; i < tabs.length; i++) {
+              const near = Math.max(
+                0,
+                1 - Math.abs(slots[i].mid - mid) / lensW,
+              );
+              tabs[i].firstElementChild.style.transform =
+                "scale(" + (1 + MAGNIFY * lift * near) + ")";
+            }
+          }
+
+          function settle() {
+            cancelAnimationFrame(frame);
+            frame = 0;
+            lens.style.transform = "";
+            tabs.forEach((tab) => (tab.firstElementChild.style.transform = ""));
+            // One frame with transitions still off, so the stylesheet's own
+            // transform takes over in place rather than sliding to itself.
+            requestAnimationFrame(() => {
+              if (!pointer && !frame) bar.classList.remove("m-driven");
+            });
+          }
+
+          // Damped springs, sub-stepped so a stiff one stays stable at any
+          // frame rate. Held, the lens tracks tightly; let go, it settles a
+          // little softer, with a touch of overshoot.
+          function step(now) {
+            let dt = Math.min((now - last) / 1000, 1 / 30);
+            last = now;
+            const k = pointer ? 900 : 420;
+            const c = pointer ? 52 : 30;
+            const kl = 520;
+            const cl = 32;
+            const goal = pointer ? 1 : 0;
+            while (dt > 0) {
+              const h = Math.min(dt, 1 / 240);
+              vx += (k * (tx - x) - c * vx) * h;
+              x += vx * h;
+              vLift += (kl * (goal - lift) - cl * vLift) * h;
+              lift += vLift * h;
+              dt -= h;
+            }
+            if (
+              !pointer &&
+              Math.abs(tx - x) < 0.3 &&
+              Math.abs(vx) < 4 &&
+              Math.abs(lift) < 0.003 &&
+              Math.abs(vLift) < 0.05
+            ) {
+              settle();
+              return;
+            }
+            draw();
+            frame = requestAnimationFrame(step);
+          }
+
+          function run() {
+            if (frame) return;
+            last = performance.now();
+            frame = requestAnimationFrame(step);
+          }
+
+          /* A press becomes a slide once the finger moves or stays down a
+             moment. Until then it is a tap, and a tap is left exactly as it
+             always was: the pane changes and the stylesheet slides the
+             capsule there. So a tap on Settings & Tools never sets the lens
+             moving just as the bar drops away. */
+          function engage() {
+            clearTimeout(holdTimer);
+            if (engaged || pointer === null) return;
+            engaged = true;
+            if (!bar.classList.contains("m-driven")) {
+              // Pick up from wherever the stylesheet left the lens.
+              x = restingX();
+              vx = lift = vLift = 0;
+              bar.classList.add("m-driven");
+            }
+            bar.classList.add("m-held");
+            track();
+            run();
+          }
+
+          function track() {
+            tx = follow(fingerX);
+            if (prefersReducedMotion()) {
+              x = tx;
+              vx = lift = vLift = 0;
+            }
+            setOver(nearest(tx + pad + lensW / 2));
+          }
+
+          function release(commit) {
+            clearTimeout(holdTimer);
+            const id = pointer;
+            pointer = null;
+            if (bar.hasPointerCapture(id)) bar.releasePointerCapture(id);
+            if (!engaged) {
+              if (!commit) return;
+              lastGesture = performance.now();
+              const pane = slots[downAt].pane;
+              // Still settling from a slide: send the spring on instead.
+              if (frame && pane !== "tools") {
+                tx = slots[downAt].x;
+                run();
+              }
+              setPane(pane);
+              return;
+            }
+            engaged = false;
+            bar.classList.remove("m-held");
+            const i = over;
+            setOver(-1);
+            if (!commit || i === -1) {
+              tx = restingX();
+              run();
+              return;
+            }
+            lastGesture = performance.now();
+            const pane = slots[i].pane;
+            if (pane === "tools") {
+              /* The bar drops away under the sheet, and nothing on it may
+                 move while it goes (see MOTION). Hold the lens where the
+                 finger left it and put it back once the bar is gone. */
+              cancelAnimationFrame(frame);
+              frame = 0;
+              setPane(pane);
+              setTimeout(() => {
+                if (pointer !== null) return;
+                x = tx = restingX();
+                vx = lift = vLift = 0;
+                settle();
+              }, 360);
+              return;
+            }
+            tx = slots[i].x;
+            if (prefersReducedMotion()) {
+              x = tx;
+              vx = lift = vLift = 0;
+            }
+            run();
+            setPane(pane);
+          }
+
+          bar.addEventListener("pointerdown", function (e) {
+            if (!state.active || pointer !== null) return;
+            if (e.pointerType === "mouse" && e.button !== 0) return;
+            if (document.body.classList.contains("m-sheet-open")) return;
+            pointer = e.pointerId;
+            bar.setPointerCapture(pointer);
+            measure();
+            startX = fingerX = e.clientX;
+            downAt = nearest(follow(fingerX) + pad + lensW / 2);
+            holdTimer = setTimeout(engage, 140);
+          });
+
+          bar.addEventListener("pointermove", function (e) {
+            if (e.pointerId !== pointer) return;
+            fingerX = e.clientX;
+            if (engaged) track();
+            else if (Math.abs(fingerX - startX) > 6) engage();
+          });
+
+          bar.addEventListener("pointerup", function (e) {
+            if (e.pointerId === pointer) release(true);
+          });
+
+          bar.addEventListener("pointercancel", function (e) {
+            if (e.pointerId === pointer) release(false);
+          });
+
+          /* Opening the sheet on pointerup takes the bar out from under the
+             finger, and the click a touch fires after it would land on the
+             backdrop and close the sheet again. The gesture has done the
+             tap's work, so the touch gives no click at all. */
+          bar.addEventListener(
+            "touchend",
+            function (e) {
+              if (e.cancelable) e.preventDefault();
+            },
+            { passive: false },
+          );
+
+          /* The gesture already opened its tab, so the click a tap also
+             fires is spent. A keyboard's click (detail 0) still goes through. */
+          return function spent(e) {
+            return e.detail !== 0 && performance.now() - lastGesture < 600;
+          };
+        }
+
         /* ---- wiring ---------------------------------------------------------- */
 
         function init() {
           const tabbar = el("m-tabbar");
           if (tabbar) {
+            const spent = bindTabbarSlide(tabbar);
             tabbar.addEventListener("click", function (e) {
+              if (spent && spent(e)) return;
               const btn = e.target.closest(".m-tab");
               if (btn && btn.dataset.pane) setPane(btn.dataset.pane);
             });
