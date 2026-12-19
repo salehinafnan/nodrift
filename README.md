@@ -406,7 +406,7 @@ Out of the box the app points at the author's Supabase project. To use your own:
 1. Create a Supabase project and enable email sign-in. For public sign-ups, configure custom SMTP, since the built-in sender allows only a few emails an hour and confirmation and password reset both use emailed codes.
 2. Run [`supabase/migrations/`](supabase/migrations) in filename order in the SQL editor. `0006` and `0007` (realtime) are optional. Every file is idempotent.
 3. Deploy the account-deletion function: `npx supabase functions deploy delete-account --project-ref <ref>`.
-4. In `index.html`, change `SUPABASE_URL` and `SUPABASE_ANON_KEY`, **and** the Supabase host in the CSP's `connect-src`, which lists it twice (`https://` and `wss://`). If you miss the CSP, the browser blocks every request and the app reports a server it cannot reach.
+4. In `index.html`, change `SUPABASE_ANON_KEY`, and in `vercel.json` point the `/supabase/:match*` rewrite at your project's `https://<project-ref>.supabase.co`. The browser only ever calls `/supabase` on the app's own origin; run `vercel dev` locally so the rewrite applies.
 
 [`supabase/README.md`](supabase/README.md) explains every table, policy and function, and why each one is shaped the way it is.
 

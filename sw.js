@@ -19,7 +19,7 @@
    reloadIntoUpdate in index.html). A release is still a one-file change:
    nothing here names a version, because the refresh compares what the server
    sends with what is cached. */
-const CACHE_NAME = "nodrift-v2";
+const CACHE_NAME = "nodrift-v3";
 const FONT_CACHE = "nodrift-fonts-v1";
 const ASSETS_TO_CACHE = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 
@@ -212,6 +212,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/supabase/")) return;
 
   if (request.mode === "navigate" && SHELL_PATHS.includes(url.pathname)) {
     event.respondWith(shellFirst(event));

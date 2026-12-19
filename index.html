@@ -8,11 +8,10 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
     />
     <!-- manifest-src is added so the web app manifest can be inlined as a data: URI and the app can stay a single file. -->
-    <!-- The wss: origin is not redundant with the https: one beside it. A
-         source expression of https://host does not cover wss://host in
-         Chrome, so the realtime socket is blocked outright without this and
-         the app silently falls back to polling. Same host, listed twice on
-         purpose; changing the Supabase project means editing both. -->
+    <!-- connect-src is 'self' only: every Supabase call, the realtime
+         socket included, goes to /supabase on this origin and vercel.json
+         rewrites it to the project. The browser never talks to supabase.co,
+         which is what keeps the app working on networks that block it. -->
     <!-- base-uri, form-action and object-src do NOT inherit from default-src.
          Leaving them off is what made the CSP look tighter than it was:
          'unsafe-inline' is unavoidable here because the app is one inline
@@ -28,7 +27,7 @@
          vercel.json, which is the only place a header can be set. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; connect-src https://dhvnnzzzsmfwwydyfupf.supabase.co wss://dhvnnzzzsmfwwydyfupf.supabase.co; img-src 'self' data:; font-src 'self' data: https://fonts.gstatic.com; manifest-src 'self' data:;"
+      content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self' data: https://fonts.gstatic.com; manifest-src 'self' data:;"
     />
     <title>nodrift</title>
 
@@ -29695,7 +29694,9 @@
          tokens land in a storage container the app cannot read — you sign in
          successfully and stay signed out. A password grant is one call that
          behaves identically everywhere, including headless. */
-      const SUPABASE_URL = "https://dhvnnzzzsmfwwydyfupf.supabase.co";
+      /* Proxied through vercel.json, so no request leaves for supabase.co.
+         Locally, run `vercel dev` so the rewrite applies. */
+      const SUPABASE_URL = `${window.location.origin}/supabase`;
       const SUPABASE_ANON_KEY =
         "sb_publishable_pZVm8lkClrXIAvRiKlIn2w_aAyf-yAb";
       const SYNC_AUTH_KEY = "production_sync_auth_v1";
