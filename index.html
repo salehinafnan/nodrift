@@ -3370,9 +3370,16 @@
       }
 
       /* The other device's banner belongs to the controls (its one button
-         takes the session over), so it sits just above them. */
-      .remote-session-banner.is-visible + .actions {
-        margin-top: 0;
+         takes the session over), so it sits just above them. Phone and
+         tablet; the desktop places it in THE STAGE'S EXTRAS. A live shift
+         pill keeps its own gap above the controls, as it always has. */
+      @media (max-width: 1149px) {
+        .stage-extras:has(> .remote-session-banner.is-visible):not(
+            :has(> .shift-pill.is-live)
+          )
+          ~ .actions {
+          margin-top: 0;
+        }
       }
 
       .actions button {
@@ -12159,7 +12166,8 @@
           --button-height: 3.75rem;
           gap: 14px;
           width: min(100%, calc(var(--timer-size) * 4.5));
-          margin-top: clamp(2rem, 6.8vh, 4.75rem);
+          /* Read by THE STAGE'S EXTRAS too, which reach into it. */
+          margin-top: var(--dock-gap);
         }
 
         .actions button {
@@ -12836,10 +12844,6 @@
         display: flex;
       }
 
-      .shift-pill.is-live ~ .actions {
-        margin-top: 1rem;
-      }
-
       @media (hover: hover) {
         .shift-pill:hover {
           background: color-mix(in srgb, var(--text-main) 6%, var(--surface-1));
@@ -12934,6 +12938,83 @@
       @media (min-width: 1150px) {
         .shift-pill:not(.is-live) {
           display: none;
+        }
+      }
+
+      /* THE STAGE'S EXTRAS. On a desktop the shift pill comes with the shift
+         and the other device's banner with the lease. Left in the flow, each
+         took its height out of the timers' auto margins and the timers rode
+         up by half of it: a shift starting moved the whole instrument, and
+         a second device holding the session moved it again.
+
+         So the desktop hands the timers' spare height to two growing boxes,
+         .stage-spacer above and #stage-extras below, and the extras live in
+         the lower one. Equal growth from nothing is the split the auto
+         margins made, so with nothing showing the stage is exactly as it
+         was. Something showing only uses room the lower box already had;
+         a flex item never shrinks below its content, so on a window too
+         short for it the box stops there and the timers rise only as far
+         as they must. The extras reach down into the controls' top margin
+         through negative margins, which keeps them as close to the controls
+         as they always sat.
+
+         Phone and tablet: the pill never leaves, so a shift moves nothing
+         there, and the two boxes step aside. */
+      .stage-spacer {
+        display: none;
+      }
+
+      .stage-extras {
+        display: contents;
+      }
+
+      @media (min-width: 1150px) {
+        /* The controls' top margin, and how far the extras reach into it. */
+        .main-ui {
+          --dock-gap: clamp(2rem, 6.8vh, 4.75rem);
+        }
+
+        .stage-spacer {
+          display: block;
+          flex: 1 1 0;
+          min-height: 0;
+        }
+
+        .stage-extras {
+          display: flex;
+          flex: 1 1 0;
+          flex-direction: column;
+          align-items: center;
+          justify-content: flex-end;
+          width: 100%;
+          min-width: 0;
+        }
+
+        .timers-wrapper {
+          margin: 0;
+        }
+
+        /* No closer to the break timer than the timers are to each other. */
+        .stage-extras > .shift-pill {
+          margin: clamp(1.5rem, 4.6vh, 3.5rem) auto calc(1rem - var(--dock-gap));
+        }
+
+        /* Under a live pill the banner keeps the pill's 1rem from the
+           controls as well as its own margin, as it did in the flow. */
+        .stage-extras > .remote-session-banner {
+          /* The stage's full measure, as it had as the stage's own child. */
+          align-self: stretch;
+          margin: var(--space-4, 16px) 0
+            calc(var(--space-2, 8px) + 1rem - var(--dock-gap));
+        }
+
+        .stage-extras:not(:has(> .shift-pill.is-live))
+          > .remote-session-banner {
+          margin-bottom: calc(var(--space-2, 8px) - var(--dock-gap));
+        }
+
+        .stage-extras > .shift-pill:has(~ .remote-session-banner.is-visible) {
+          margin-bottom: 0;
         }
       }
 
@@ -13434,8 +13515,7 @@
           background: var(--hairline-color);
         }
 
-        .shift-pill ~ .actions,
-        .shift-pill.is-live ~ .actions {
+        .stage-extras ~ .actions {
           margin-top: 0.6rem;
         }
 
@@ -13510,8 +13590,7 @@
           font-size: 0.86rem;
         }
 
-        .shift-pill ~ .actions,
-        .shift-pill.is-live ~ .actions {
+        .stage-extras ~ .actions {
           margin-top: 0.5rem;
         }
 
@@ -18056,6 +18135,12 @@
           </div>
         </div>
 
+        <!-- The desktop's room above the timers. It and #stage-extras below
+             share the stage's spare height equally, which is what holds the
+             timers in one place whatever appears above the controls. See
+             THE STAGE'S EXTRAS in the stylesheet. -->
+        <div class="stage-spacer" aria-hidden="true"></div>
+
         <!-- Live Counters Visualization Section -->
         <div class="timers-wrapper">
           <!-- TOP: Production Section -->
@@ -18111,41 +18196,48 @@
           </div>
         </div>
 
-        <!-- The goal and what the shift is doing, just above the controls.
-             The goal half is the phone's and the tablet's (the desktop has
-             the header's goal pill); the state half shows while a shift
-             runs, and opens its timeline. Drawn by renderShiftPill(). -->
-        <button
-          type="button"
-          id="shift-pill"
-          class="shift-pill"
-          onclick="onShiftPillClick()"
-        >
-          <span class="shift-pill-goal">
-            <span class="shift-pill-dot" aria-hidden="true"></span>
-            <span class="shift-pill-label" id="shift-pill-goal-label"
-              >Goal</span
-            >
-            <span class="shift-pill-value" id="shift-pill-goal-value"></span>
-          </span>
-          <span class="shift-pill-state" id="shift-pill-state">
-            <span class="shift-pill-mode" id="shift-pill-mode"></span>
-            <span class="shift-pill-since">since</span>
-            <span class="shift-pill-time" id="shift-pill-time"></span>
-            <svg
-              class="shift-pill-chevron"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="9 6 15 12 9 18"></polyline>
-            </svg>
-          </span>
-        </button>
+        <!-- What can appear above the controls: the shift pill, and the
+             banner naming the device that holds the session, which
+             renderRemoteSessionBanner() puts in here. On a desktop this is
+             the room below the timers, and the two only ever take space the
+             timers were not using. See THE STAGE'S EXTRAS. -->
+        <div class="stage-extras" id="stage-extras">
+          <!-- The goal and what the shift is doing, just above the controls.
+               The goal half is the phone's and the tablet's (the desktop has
+               the header's goal pill); the state half shows while a shift
+               runs, and opens its timeline. Drawn by renderShiftPill(). -->
+          <button
+            type="button"
+            id="shift-pill"
+            class="shift-pill"
+            onclick="onShiftPillClick()"
+          >
+            <span class="shift-pill-goal">
+              <span class="shift-pill-dot" aria-hidden="true"></span>
+              <span class="shift-pill-label" id="shift-pill-goal-label"
+                >Goal</span
+              >
+              <span class="shift-pill-value" id="shift-pill-goal-value"></span>
+            </span>
+            <span class="shift-pill-state" id="shift-pill-state">
+              <span class="shift-pill-mode" id="shift-pill-mode"></span>
+              <span class="shift-pill-since">since</span>
+              <span class="shift-pill-time" id="shift-pill-time"></span>
+              <svg
+                class="shift-pill-chevron"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="9 6 15 12 9 18"></polyline>
+              </svg>
+            </span>
+          </button>
+        </div>
 
         <!-- Dynamic Active Session Controllers -->
         <div class="actions">
@@ -31802,6 +31894,11 @@
         let lastAdoptError = null;
         let mirroring = false;
         let adopting = false;
+        /* A live shift whose holder stopped renewing: { device, at }, `at`
+           on this device's clock. Display only. It answers "where is the
+           shift" while the lease is free, and nothing reads it to decide
+           ownership. See runBeat. */
+        let lapsed = null;
         /* Bumped by stop(); see runBeat for what it is for. */
         let epoch = 0;
         /* Set while the lease is being handed back on the way out. See
@@ -32571,6 +32668,43 @@
                goes on wanting the lease, and the user is asked. */
             const remote = res && res.payload;
             const remoteLocal = Sync.sessionFromWire(remote);
+            /* The lease lapsed, but the shift it covered did not end: its
+               holder went quiet without releasing it, which is a locked
+               iPhone, a backgrounded tab or a lost signal. The shift is
+               still counting there and catches up the moment that device
+               wakes, so the panel says it is running there and when that
+               device last synced, rather than "not running anywhere".
+
+               Read only by status(), for the label. The owner field still
+               names the last holder after its expiry; release() is what
+               clears it, and release() is also what empties the payload
+               when a shift ends, so a finished shift never lands here. The
+               renewal is dated from the server's own clock, both halves of
+               one statement, and only the age crosses to this device. */
+            const lastHolder = res && res.owner;
+            const lastExpiry = Number(res && res.owner_expires_ms);
+            const serverNow = Number(res && res.now_ms);
+            lapsed =
+              phase === "free" &&
+              lastHolder &&
+              lastHolder !== Sync.deviceId &&
+              Number.isFinite(lastExpiry) &&
+              Number.isFinite(serverNow) &&
+              payloadIsLive(remoteLocal)
+                ? {
+                    device: lastHolder,
+                    at:
+                      Date.now() -
+                      Math.max(
+                        0,
+                        serverNow - (lastExpiry - TTL_SECONDS * 1000),
+                      ),
+                  }
+                : null;
+            /* Named the way a follower's holder is. Not awaited: a label is
+               not worth holding the beat for, and labelFor() says "another
+               device" until it lands. */
+            if (lapsed) ensureLabel(lapsed.device).then(notify, () => {});
             /* Same reasoning as wantsLease: a mirror that a heartbeat save
                made forget itself has nothing of its own to defend. */
             const ownSession = hasLiveSession() && !isMirror();
@@ -32776,6 +32910,7 @@
           timer = null;
           phase = "off";
           owner = null;
+          lapsed = null;
           heldUntil = 0;
           promptedFor = null;
           deferredOffer = null;
@@ -33023,6 +33158,7 @@
             if (!r.ok) throw new Error(`session wipe failed (${r.status})`);
             phase = "free";
             owner = null;
+            lapsed = null;
             heldUntil = 0;
             return true;
           },
@@ -33056,6 +33192,11 @@
               phase,
               owner,
               ownerLabel: labelFor(owner),
+              /* Only while the lease is free: any beat that finds a holder
+                 again makes it moot, whatever the last one recorded. */
+              lapsedAt: phase === "free" && lapsed ? lapsed.at : 0,
+              lapsedLabel:
+                phase === "free" && lapsed ? labelFor(lapsed.device) : null,
               isOwner: phase === "owner",
               online: navigator.onLine,
               generation,
@@ -37465,7 +37606,9 @@
           return;
         }
         if (!el) {
-          const host = DOM.startBtn && DOM.startBtn.parentElement;
+          /* After the shift pill, inside the stage's extras: the stylesheet
+             holds the timers still while it shows. */
+          const host = document.getElementById("stage-extras");
           if (!host) return;
           el = document.createElement("div");
           el.id = "remote-session-banner";
@@ -37473,7 +37616,7 @@
           el.innerHTML =
             '<span id="remote-session-where"></span>' +
             '<button type="button" class="btn-info-outline" onclick="leaseTakeOver()">Continue here</button>';
-          host.parentElement.insertBefore(el, host);
+          host.appendChild(el);
         }
         const where = document.getElementById("remote-session-where");
         if (where) {
@@ -49261,7 +49404,12 @@
               : lease.phase === "follower"
                 ? `running on ${lease.ownerLabel}`
                 : lease.phase === "free"
-                  ? "not running anywhere"
+                  ? lease.lapsedAt
+                    ? /* The holder went quiet without ending the shift. It
+                         still counts there, so "running" stays true; when
+                         that device last synced is the one thing known. */
+                      `running on ${lease.lapsedLabel} · synced ${formatAgo(lease.lapsedAt)}`
+                    : "not running anywhere"
                   : "—";
           /* On the whole line rather than the state alone, so its label and
              its dot say the same thing the words do. */
