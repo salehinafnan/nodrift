@@ -11359,14 +11359,21 @@
 
         /* The rise is an animation, not a transition, so it starts from below
            the edge whatever the primed sheet was doing. Closing is still the
-           transition above, from wherever the sheet is. */
+           transition above, from wherever the sheet is.
+
+           No transform transition on the way in. An open that went straight
+           from closed (translateY(120%)) to open (0) started one, and Safari
+           ran it beside the rise: the transition outranks an animation, so
+           it showed first, and when it ended the rise, started a fifth of a
+           second later, took over most of the way up and climbed again.
+           Chromium drops a transition on a property an animation drives,
+           which is why only the phone ever showed it. A drag's snap back
+           sets its own (see the sheet's settle). */
         body.m-sheet-open #m-sheet {
           transform: translateY(0);
           visibility: visible;
           animation: m-sheet-open-rise 0.28s var(--ease-sheet);
-          transition:
-            transform 0.28s var(--ease-sheet),
-            visibility 0s linear 0s;
+          transition: visibility 0s linear 0s;
         }
 
         @keyframes m-sheet-open-rise {
@@ -56697,10 +56704,18 @@
 
         /* ---- sheet -------------------------------------------------------- */
 
-        /* Everything the sheet needs before it can move, done ahead of the
-           frame that moves it (see body.m-sheet-primed): the tab bar calls
-           this on the press of Settings & Tools, and openSheet() calls it
-           itself when nothing did. */
+        /* The sheet rises only once it has been painted where it stands,
+           all but transparent (see body.m-sheet-primed): primed two frames
+           ago, or primed now and risen two frames on. Every route in goes
+           through openSheet() and so through this wait. The tab bar primes
+           on the press, so by the release there is nothing left to wait
+           for; the goal pill and the others prime on the click, and the
+           sheet rises two frames later from its first frame instead of
+           appearing partway up. */
+        let sheetPainted = false;
+        let sheetWanted = false;
+        let primeToken = 0;
+
         function primeSheet() {
           if (!state.active) return;
           const body = document.body;
@@ -56715,6 +56730,21 @@
             window.renderWorkWeekSettings();
           }
           body.classList.add("m-sheet-primed");
+          const token = ++primeToken;
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              if (token !== primeToken) return;
+              sheetPainted = true;
+              if (sheetWanted && state.active) riseSheet();
+            }),
+          );
+        }
+
+        // Forgets a prime, and any open still waiting on it.
+        function forgetPrime() {
+          primeToken++;
+          sheetPainted = false;
+          sheetWanted = false;
         }
 
         // A press that did not end on Settings & Tools.
@@ -56725,6 +56755,7 @@
           // Straight back below the edge, not a slide down from in place.
           const sheet = el("m-sheet");
           if (sheet) sheet.style.transition = "none";
+          forgetPrime();
           body.classList.remove("m-sheet-primed");
           if (sheet) {
             sheet.getBoundingClientRect();
@@ -56732,26 +56763,17 @@
           }
         }
 
-        /* Opens the sheet once it has had a frame to be primed in, so a
-           route that did not prime it on a press still rises from the
-           first frame. */
-        function openSheetPrimed() {
-          if (document.body.classList.contains("m-sheet-primed")) {
-            openSheet();
-            return;
-          }
+        // `now`: open in this frame, for a restore that shows no motion.
+        function openSheet(now) {
+          if (!state.active) return;
+          if (document.body.classList.contains("m-sheet-open")) return;
           primeSheet();
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => {
-              if (document.body.classList.contains("m-sheet-primed"))
-                openSheet();
-            }),
-          );
+          if (sheetPainted || now === true) riseSheet();
+          else sheetWanted = true;
         }
 
-        function openSheet() {
-          if (!state.active) return;
-          primeSheet();
+        function riseSheet() {
+          sheetWanted = false;
           document.body.classList.add("m-sheet-open");
           const btn = el("m-more-btn");
           if (btn) btn.setAttribute("aria-expanded", "true");
@@ -56759,6 +56781,9 @@
         }
 
         function closeSheet() {
+          // Only primed, never risen: it leaves at once rather than slide.
+          unprimeSheet();
+          forgetPrime();
           document.body.classList.remove("m-sheet-open", "m-sheet-primed");
           const sheet = el("m-sheet");
           if (sheet && sheet.style.animation) sheet.style.animation = "";
@@ -56773,7 +56798,7 @@
 
         function toggleSheet() {
           if (document.body.classList.contains("m-sheet-open")) closeSheet();
-          else openSheetPrimed();
+          else openSheet();
         }
 
         /* Returns focus to the tool that raised a dialog, once that dialog is dismissed. */
@@ -57924,6 +57949,7 @@
           const backdrop = el("m-sheet-backdrop");
           if (sheet && head && !sheet._touchDragBound) {
             sheet._touchDragBound = true;
+            let sheetSettleTimer = 0;
             bindSheetDrag(sheet, {
               canStart: (e) =>
                 state.active &&
@@ -57935,6 +57961,7 @@
                  here is dragged: a class on <body> would restyle the page
                  on the first frame of the drag and again on the last. */
               move: (delta, height) => {
+                clearTimeout(sheetSettleTimer);
                 sheet.style.transition = "none";
                 sheet.style.transform = delta ? `translateY(${delta}px)` : "";
                 if (backdrop) {
@@ -57945,16 +57972,26 @@
                 }
               },
               settle: (dismiss) => {
-                /* Inline values off, so the sheet's and the backdrop's own
-                   transitions carry both either home or out from where the
-                   finger left them. */
-                sheet.style.transition = "";
+                /* Inline values off, so the backdrop's own transition and,
+                   on the way out, the sheet's carry both from where the
+                   finger left them. The open sheet has no transform
+                   transition of its own (see body.m-sheet-open #m-sheet),
+                   so the way home is set here for its length. */
+                clearTimeout(sheetSettleTimer);
+                sheet.style.transition = dismiss
+                  ? ""
+                  : "transform 0.28s var(--ease-sheet)";
                 sheet.style.transform = "";
                 if (backdrop) {
                   backdrop.style.transition = "";
                   backdrop.style.opacity = "";
                 }
                 if (dismiss) closeSheet();
+                else {
+                  sheetSettleTimer = setTimeout(() => {
+                    sheet.style.transition = "";
+                  }, 300);
+                }
               },
             });
           }
@@ -58005,7 +58042,7 @@
           // sooner would start the rise all over again.
           const risen = document.getElementById("m-sheet");
           if (risen) risen.style.animation = "none";
-          MobileShell.openSheet();
+          MobileShell.openSheet(true);
           const sheetBody = document.getElementById("m-sheet-body");
           if (sheetBody) sheetBody.scrollTop = back.top || 0;
           requestAnimationFrame(() =>
