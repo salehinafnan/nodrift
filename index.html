@@ -30076,6 +30076,10 @@
           try {
             localStorage.removeItem(SYNC_AUTH_KEY);
           } catch (e) {}
+          /* Chat's store goes with the session, on every route out of one
+             (blueprint 16.3). Not awaited: it never rejects, and nothing
+             here waits on it. */
+          if (window.ChatEngine) ChatEngine.wipe();
           emit();
           if (message && typeof showAppToast === "function") {
             showAppToast(message, "warning");
@@ -30432,6 +30436,24 @@
           return session;
         }
 
+        /* Chat seals its key backup under the account password (blueprint
+           12.4), and these are the moments the password is known to be
+           right: Auth has just accepted it. Handed over in memory and not
+           awaited, so a sign-in or a reset never waits on chat or fails
+           because of it. Nothing here keeps it. */
+        function handToChat(hook, password) {
+          try {
+            const c = window.ChatEngine;
+            if (c && typeof c[hook] === "function") {
+              Promise.resolve(c[hook](password)).catch((e) =>
+                console.warn("Chat could not use the password", e),
+              );
+            }
+          } catch (e) {
+            console.warn("Chat could not use the password", e);
+          }
+        }
+
         async function signIn(email, password) {
           const { r, data } = await authPost(
             "/auth/v1/token?grant_type=password",
@@ -30440,7 +30462,37 @@
           if (!r.ok) {
             throw new Error(authError(data, r.status, "Sign-in failed"));
           }
-          return finishSignIn(data);
+          const s = await finishSignIn(data);
+          handToChat("passwordReady", password);
+          return s;
+        }
+
+        /* Whether this is the account's password right now, asked with the
+           same request as signIn (blueprint 12.4). A chat backup that will
+           not open means a typo or a box sealed under an older password, and
+           only Auth can tell which. Yes adopts the new session, so the device
+           still holds one; Auth refusing it (400) is false; anything else
+           throws, because "the server could not answer" must never read as
+           "wrong password". */
+        async function verifyPassword(password) {
+          if (!session || !session.email) throw new Error("Not signed in");
+          const uid = session.user_id;
+          const { r, data } = await authPost(
+            "/auth/v1/token?grant_type=password",
+            { email: session.email, password },
+          );
+          if (r.status === 400) return false;
+          if (!r.ok) {
+            throw new Error(
+              authError(data, r.status, "Could not check the password"),
+            );
+          }
+          const same = session && session.user_id === uid;
+          if (!same || (uid && data.user && data.user.id !== uid)) {
+            throw new Error("The session changed while checking the password");
+          }
+          await finishSignIn(data);
+          return true;
         }
 
         /* Two shapes come back here and which one is decided by a dashboard
@@ -30567,6 +30619,7 @@
               authError(data, r.status, "Could not set the password"),
             );
           }
+          handToChat("passwordChanged", password);
           return true;
         }
 
@@ -30664,6 +30717,9 @@
           if (e.key !== SYNC_AUTH_KEY) return;
           const next = loadStoredSession();
           if (!next) {
+            /* That tab has already erased chat's store; this drops what
+               this tab still holds of it. */
+            if (window.ChatEngine) ChatEngine.wipe();
             session = null;
             offsetMeasured = false;
             offsetSamples.length = 0;
@@ -30688,6 +30744,7 @@
           requestReset,
           resendSignupCode,
           updatePassword,
+          verifyPassword,
           deleteAccount,
           signOut,
           signOutEverywhere,
@@ -34337,6 +34394,687 @@
       })();
       window.ChatText = ChatText;
       window.ChatCrypto = ChatCrypto;
+
+      /* ── chat: local store ──────────────────────────────────────────────
+
+         NodriftChatDB (blueprint 16.3). A database of its own, so a version
+         bump of WorkTrackerDB, whose onversionchange reloads the app, never
+         involves chat, and so erasing chat is one deleteDatabase.
+
+         Bound to one account. Opened for any account but the one that
+         created it, it is deleted before anything reads it: a shared
+         computer must never show one person's cached chat to the next. Where
+         IndexedDB will not open (some private windows) the same stores live
+         in memory for the life of the page, and `persistent` says so. */
+      const ChatStore = (() => {
+        const NAME = "NodriftChatDB";
+        const VERSION = 1;
+        const OPEN_TIMEOUT_MS = 4000;
+        const WIPE_TIMEOUT_MS = 3000;
+        // Store name to keyPath. meta has out-of-line keys: owner, cursor,
+        // bootstrap, pins_version, clockOffset.
+        const STORES = {
+          meta: null,
+          keys: "kv",
+          peers: "id",
+          conversations: "id",
+          messages: ["conv", "seq"],
+          outbox: "id",
+        };
+        let db = null; // an IDBDatabase, or the memory stand-in
+        let owner = null;
+        let persistent = null;
+        let opening = null;
+        let wiping = null;
+        /* Bumped by every close and wipe, so an open still in flight when
+           the account changes is discarded instead of adopted. */
+        let gen = 0;
+        const closeListeners = new Set();
+
+        function hasIdb() {
+          try {
+            return typeof indexedDB !== "undefined" && !!indexedDB;
+          } catch (e) {
+            return false;
+          }
+        }
+
+        const clone = (v) =>
+          typeof structuredClone === "function" ? structuredClone(v) : v;
+
+        // IndexedDB's order for the key types used here: numbers, then
+        // strings, then arrays element by element.
+        function cmp(a, b) {
+          const rank = (k) =>
+            Array.isArray(k) ? 3 : typeof k === "string" ? 2 : 1;
+          if (rank(a) !== rank(b)) return rank(a) - rank(b);
+          if (Array.isArray(a)) {
+            for (let i = 0; i < Math.min(a.length, b.length); i++) {
+              const c = cmp(a[i], b[i]);
+              if (c) return c;
+            }
+            return a.length - b.length;
+          }
+          return a < b ? -1 : a > b ? 1 : 0;
+        }
+
+        function validKey(k) {
+          if (typeof k === "number") return !Number.isNaN(k);
+          if (typeof k === "string") return true;
+          return Array.isArray(k) && k.every(validKey);
+        }
+
+        function keyOf(store, value, key) {
+          const kp = STORES[store];
+          if (kp === null) return key;
+          return Array.isArray(kp) ? kp.map((p) => value[p]) : value[kp];
+        }
+
+        /* ── backends: one transaction API over IndexedDB and memory ── */
+
+        function memoryDb(uid) {
+          const maps = {};
+          for (const s of Object.keys(STORES)) maps[s] = new Map();
+          maps.meta.set(JSON.stringify("owner"), { k: "owner", v: uid });
+          return { memory: true, uid, maps, close() {} };
+        }
+
+        // All or nothing, like the real thing: a callback that throws puts
+        // every store back as it was.
+        function memTx(d, fn) {
+          const saved = {};
+          for (const s of Object.keys(d.maps)) saved[s] = new Map(d.maps[s]);
+          const inRange = (k, lo, hi) =>
+            lo === undefined || (cmp(k, lo) >= 0 && cmp(k, hi) <= 0);
+          const api = {
+            get: async (s, k) => {
+              const e = d.maps[s].get(JSON.stringify(k));
+              return e ? clone(e.v) : undefined;
+            },
+            put: async (s, v, k) => {
+              const key = keyOf(s, v, k);
+              if (!validKey(key)) throw new Error(`Chat store: no key (${s})`);
+              d.maps[s].set(JSON.stringify(key), { k: key, v: clone(v) });
+              return key;
+            },
+            del: async (s, k) => {
+              d.maps[s].delete(JSON.stringify(k));
+            },
+            delRange: async (s, lo, hi) => {
+              for (const [mk, e] of d.maps[s]) {
+                if (inRange(e.k, lo, hi)) d.maps[s].delete(mk);
+              }
+            },
+            all: async (s, lo, hi) =>
+              [...d.maps[s].values()]
+                .filter((e) => inRange(e.k, lo, hi))
+                .sort((a, b) => cmp(a.k, b.k))
+                .map((e) => clone(e.v)),
+            clear: async (s) => {
+              d.maps[s].clear();
+            },
+          };
+          return Promise.resolve()
+            .then(() => fn(api))
+            .catch((e) => {
+              d.maps = saved;
+              throw e;
+            });
+        }
+
+        /* Resolves once the callback has finished AND the transaction has
+           committed, so a caller never acts on a write that then aborted. */
+        function idbTx(d, names, mode, fn) {
+          return new Promise((resolve, reject) => {
+            let t;
+            try {
+              t = d.transaction(names, mode);
+            } catch (e) {
+              reject(e);
+              return;
+            }
+            const req = (r) =>
+              new Promise((ok, no) => {
+                r.onsuccess = () => ok(r.result);
+                r.onerror = () => no(r.error);
+              });
+            const range = (lo, hi) =>
+              lo === undefined ? undefined : IDBKeyRange.bound(lo, hi);
+            const api = {
+              get: (s, k) => req(t.objectStore(s).get(k)),
+              put: (s, v, k) =>
+                req(
+                  k === undefined
+                    ? t.objectStore(s).put(v)
+                    : t.objectStore(s).put(v, k),
+                ),
+              del: (s, k) => req(t.objectStore(s).delete(k)),
+              delRange: (s, lo, hi) =>
+                req(t.objectStore(s).delete(range(lo, hi))),
+              all: (s, lo, hi) => req(t.objectStore(s).getAll(range(lo, hi))),
+              clear: (s) => req(t.objectStore(s).clear()),
+            };
+            let out;
+            let fnDone = false;
+            let txDone = false;
+            const finish = () => {
+              if (fnDone && txDone) resolve(out);
+            };
+            t.oncomplete = () => {
+              txDone = true;
+              finish();
+            };
+            t.onabort = () =>
+              reject(t.error || new Error("Chat store transaction aborted"));
+            let p;
+            try {
+              p = Promise.resolve(fn(api));
+            } catch (e) {
+              p = Promise.reject(e);
+            }
+            p.then(
+              (v) => {
+                out = v;
+                fnDone = true;
+                finish();
+              },
+              (e) => {
+                try {
+                  t.abort();
+                } catch (x) {}
+                reject(e);
+              },
+            );
+          });
+        }
+
+        /* ── opening, owner binding, wiping ── */
+
+        // Another tab is deleting or upgrading the database. Let it: the
+        // next read here reopens, with the owner check, if still wanted.
+        function dropped(d) {
+          try {
+            d.close();
+          } catch (e) {}
+          if (db !== d) return;
+          db = null;
+          for (const fn of closeListeners) {
+            try {
+              fn();
+            } catch (e) {
+              console.warn("Chat store listener failed", e);
+            }
+          }
+        }
+
+        function idbOpen(uid) {
+          return new Promise((resolve, reject) => {
+            let settled = false;
+            /* Some private modes leave the request unanswered rather than
+               failing it. Memory takes over; a late success is closed. */
+            const timer = setTimeout(() => {
+              settled = true;
+              reject(new Error("IndexedDB did not answer"));
+            }, OPEN_TIMEOUT_MS);
+            let r;
+            try {
+              r = indexedDB.open(NAME, VERSION);
+            } catch (e) {
+              clearTimeout(timer);
+              reject(e);
+              return;
+            }
+            r.onupgradeneeded = (ev) => {
+              const d = r.result;
+              for (const s of Object.keys(STORES)) {
+                if (!d.objectStoreNames.contains(s)) {
+                  d.createObjectStore(
+                    s,
+                    STORES[s] ? { keyPath: STORES[s] } : undefined,
+                  );
+                }
+              }
+              /* In the creating transaction, so the database never exists
+                 without an owner. */
+              if (ev.oldVersion === 0) {
+                r.transaction.objectStore("meta").put(uid, "owner");
+              }
+            };
+            r.onsuccess = () => {
+              const d = r.result;
+              clearTimeout(timer);
+              if (settled) {
+                d.close();
+                return;
+              }
+              settled = true;
+              d.onversionchange = () => dropped(d);
+              resolve(d);
+            };
+            r.onerror = () => {
+              clearTimeout(timer);
+              if (settled) return;
+              settled = true;
+              reject(r.error || new Error("IndexedDB refused to open"));
+            };
+          });
+        }
+
+        function deleteDb() {
+          return new Promise((resolve) => {
+            if (!hasIdb()) {
+              resolve(true);
+              return;
+            }
+            let r;
+            try {
+              r = indexedDB.deleteDatabase(NAME);
+            } catch (e) {
+              resolve(false);
+              return;
+            }
+            /* No onblocked: other tabs close their connections in
+               onversionchange, and success follows once they have. */
+            r.onsuccess = () => resolve(true);
+            r.onerror = () => resolve(false);
+          });
+        }
+
+        /* The owner check. A database left by another account is deleted
+           and created again; one that will not go (another tab that does
+           not let go of it) is never read, and memory is used instead. */
+        async function connect(uid) {
+          if (!hasIdb()) return memoryDb(uid);
+          for (let attempt = 0; attempt < 2; attempt++) {
+            let d;
+            try {
+              d = await idbOpen(uid);
+            } catch (e) {
+              return memoryDb(uid);
+            }
+            let was;
+            try {
+              was = await idbTx(d, ["meta"], "readonly", (t) =>
+                t.get("meta", "owner"),
+              );
+            } catch (e) {
+              was = undefined;
+            }
+            if (was === uid) return d;
+            d.onversionchange = null;
+            d.close();
+            await Promise.race([
+              deleteDb(),
+              new Promise((ok) => setTimeout(ok, WIPE_TIMEOUT_MS)),
+            ]);
+          }
+          return memoryDb(uid);
+        }
+
+        function open(uid) {
+          if (!uid) return Promise.reject(new Error("Chat store needs a user"));
+          if (db && owner === uid) return Promise.resolve(persistent);
+          if (opening && opening.uid === uid) return opening.p;
+          close();
+          owner = uid;
+          const g = gen;
+          const p = (wiping || Promise.resolve())
+            .then(() => connect(uid))
+            .then((d) => {
+              if (g !== gen) {
+                d.close();
+                throw new Error("Chat store was closed while opening");
+              }
+              db = d;
+              persistent = !d.memory;
+              return persistent;
+            })
+            .finally(() => {
+              if (opening && opening.p === p) opening = null;
+            });
+          opening = { uid, p };
+          return p;
+        }
+
+        // Lets go of the database without deleting anything.
+        function close() {
+          gen++;
+          opening = null;
+          owner = null;
+          persistent = null;
+          const d = db;
+          db = null;
+          if (d && !d.memory) {
+            d.onversionchange = null;
+            try {
+              d.close();
+            } catch (e) {}
+          }
+        }
+
+        /* Everything, for every account, on disk and in memory. Never rejects
+           and never takes more than a few seconds, because every sign-out
+           waits on it or runs beside it. */
+        function wipe() {
+          close();
+          const p = Promise.race([
+            deleteDb(),
+            new Promise((ok) => setTimeout(() => ok(false), WIPE_TIMEOUT_MS)),
+          ]);
+          wiping = p;
+          p.then(() => {
+            if (wiping === p) wiping = null;
+          });
+          return p;
+        }
+
+        function ready() {
+          if (db) return Promise.resolve(db);
+          if (opening) return opening.p.then(ready);
+          if (owner) return open(owner).then(ready);
+          return Promise.reject(new Error("Chat store is not open"));
+        }
+
+        function tx(names, mode, fn) {
+          return ready().then((d) =>
+            d.memory ? memTx(d, fn) : idbTx(d, names, mode, fn),
+          );
+        }
+
+        const read = (s, fn) => tx([s], "readonly", fn);
+        const write = (s, fn) => tx([s], "readwrite", fn);
+        const convLo = (id) => [id, -Infinity];
+        const convHi = (id) => [id, Infinity];
+
+        function table(s) {
+          return {
+            get: (k) => read(s, (t) => t.get(s, k)),
+            put: (v) => write(s, (t) => t.put(s, v)),
+            del: (k) => write(s, (t) => t.del(s, k)),
+            all: () => read(s, (t) => t.all(s)),
+          };
+        }
+
+        return {
+          open,
+          close,
+          wipe,
+          tx,
+          get persistent() {
+            return persistent;
+          },
+          get owner() {
+            return owner;
+          },
+          onClose(fn) {
+            closeListeners.add(fn);
+            return () => closeListeners.delete(fn);
+          },
+          meta: {
+            get: (name) => read("meta", (t) => t.get("meta", name)),
+            set: (name, value) =>
+              write("meta", (t) => t.put("meta", value, name)),
+          },
+          keys: table("keys"),
+          peers: table("peers"),
+          conversations: table("conversations"),
+          messages: {
+            // Rows exactly as chat_fetch returns them, tagged with their
+            // conversation. Same [conv, seq] means the same message.
+            putAll: (conv, rows) =>
+              write("messages", async (t) => {
+                for (const r of rows) await t.put("messages", { ...r, conv });
+              }),
+            inConversation: (conv) =>
+              read("messages", (t) =>
+                t.all("messages", convLo(conv), convHi(conv)),
+              ),
+            // Deletes every row sent at or before cutoffMs (server time) and
+            // returns their [conv, seq] keys.
+            expire: (cutoffMs) =>
+              write("messages", async (t) => {
+                const gone = [];
+                for (const m of await t.all("messages")) {
+                  if (m.at_ms <= cutoffMs) {
+                    await t.del("messages", [m.conv, m.seq]);
+                    gone.push([m.conv, m.seq]);
+                  }
+                }
+                return gone;
+              }),
+          },
+          outbox: {
+            ...table("outbox"),
+            queuedInOrder: () =>
+              read("outbox", async (t) =>
+                (await t.all("outbox"))
+                  .filter((o) => o.state === "queued")
+                  .sort((a, b) => a.createdAt - b.createdAt || cmp(a.id, b.id)),
+              ),
+            count: () =>
+              read("outbox", async (t) => (await t.all("outbox")).length),
+          },
+          // An outbox item the server accepted becomes a message, same id,
+          // in one transaction.
+          promoteToMessage: (item, seq, atMs) =>
+            tx(["outbox", "messages"], "readwrite", async (t) => {
+              await t.del("outbox", item.id);
+              await t.put("messages", {
+                conv: item.conv,
+                id: item.id,
+                seq,
+                mine: true,
+                skv: item.skv,
+                rkv: item.rkv,
+                iv: item.iv,
+                ct: item.ct,
+                at_ms: atMs,
+              });
+            }),
+          /* A conversation with its messages, its outbox items unless kept
+             (to show them failed), and its peer's record and pins when no
+             other conversation needs them (12.6). */
+          dropConversation: (id, keepOutbox = false) =>
+            tx(
+              ["conversations", "messages", "outbox", "peers"],
+              "readwrite",
+              async (t) => {
+                const c = await t.get("conversations", id);
+                await t.del("conversations", id);
+                await t.delRange("messages", convLo(id), convHi(id));
+                if (!keepOutbox) {
+                  for (const o of await t.all("outbox")) {
+                    if (o.conv === id) await t.del("outbox", o.id);
+                  }
+                }
+                const peer = c && c.peer_id;
+                if (peer) {
+                  const others = (await t.all("conversations")).some(
+                    (x) => x.peer_id === peer,
+                  );
+                  if (!others) await t.del("peers", peer);
+                }
+              },
+            ),
+        };
+      })();
+
+      /* ── chat: network ──────────────────────────────────────────────────
+
+         Every chat call is a POST to /rest/v1/rpc/chat_* through
+         SyncNet.net(), so the bearer token and the refresh-once-on-401 are
+         the ones sync uses (blueprint section 9). Answers come back parsed;
+         every failure is thrown as an Error carrying `code` (a CHAT_* code),
+         `detail` and `transient`, the one fact the engine's retry logic
+         needs. A function that is missing or not granted reads as chat
+         being off, the same as the server switch. */
+      const ChatNet = (() => {
+        const HOUR = 3600000;
+        const recent = []; // start times of the calls in the last hour
+        let total = 0;
+        let lastCode = null;
+        let lastCodeAt = 0;
+
+        function fail(code, detail, transient, status) {
+          const e = new Error(code);
+          e.code = code;
+          e.detail =
+            detail === undefined || detail === null || detail === ""
+              ? null
+              : detail;
+          e.transient = !!transient;
+          e.status = status || 0;
+          lastCode = code;
+          lastCodeAt = Date.now();
+          return e;
+        }
+
+        function prune(now) {
+          while (recent.length && recent[0] <= now - HOUR) recent.shift();
+        }
+
+        async function call(name, args) {
+          if (!/^chat_[a-z_]+$/.test(name)) {
+            throw fail("CHAT_BAD_REQUEST", name, false);
+          }
+          if (!window.SyncNet || !SyncNet.signedIn) {
+            throw fail("CHAT_NOT_SIGNED_IN", null, false);
+          }
+          const now = Date.now();
+          prune(now);
+          recent.push(now);
+          total++;
+          let r;
+          try {
+            r = await SyncNet.net(`/rest/v1/rpc/${name}`, {
+              method: "POST",
+              body: JSON.stringify(args || {}),
+            });
+          } catch (e) {
+            /* Offline, or a token refresh that failed. A refresh the server
+               refused has signed the device out by now; anything else is
+               worth another try later. */
+            if (!SyncNet.signedIn) throw fail("CHAT_NOT_SIGNED_IN", null);
+            throw fail("CHAT_NETWORK", null, true);
+          }
+          let body;
+          try {
+            body = JSON.parse(await r.text());
+          } catch (e) {
+            body = undefined;
+          }
+          if (r.ok) {
+            /* A captive portal answers 200 with its own page. */
+            if (body === undefined) throw fail("CHAT_NETWORK", null, true, 200);
+            if (body && body.ok === false && typeof body.code === "string") {
+              throw fail(body.code, body.detail, false, r.status);
+            }
+            return body;
+          }
+          const msg =
+            body && typeof body.message === "string" ? body.message : "";
+          if (r.status === 400 && /^CHAT_[A-Z_]+$/.test(msg)) {
+            throw fail(msg, body.details, false, 400);
+          }
+          if (r.status >= 500 || r.status === 429 || body === undefined) {
+            throw fail("CHAT_NETWORK", null, true, r.status);
+          }
+          if (r.status === 404 || r.status === 403) {
+            throw fail("CHAT_DISABLED", null, false, r.status);
+          }
+          if (r.status === 401) {
+            throw fail("CHAT_NOT_SIGNED_IN", null, false, 401);
+          }
+          throw fail("CHAT_BAD_REQUEST", body && body.code, false, r.status);
+        }
+
+        return {
+          call,
+          isTransient: (e) => !!(e && e.transient),
+          status() {
+            prune(Date.now());
+            return {
+              requestsLastHour: recent.length,
+              total,
+              lastError: lastCode,
+              lastErrorAt: lastCodeAt,
+            };
+          },
+        };
+      })();
+
+      /* ── chat: engine ───────────────────────────────────────────────────
+
+         The state machine of blueprint 16.2. The poll loop, the outbox and
+         the key hand-off are not built yet, so the state never leaves
+         signed_out or disabled and the password hooks drop what they are
+         handed. What already works is the erase: every sign-out empties the
+         chat store. */
+      const ChatEngine = (() => {
+        let outboxSize = 0;
+        let outboxFailed = 0;
+        let decryptFailures = 0;
+
+        function state() {
+          return window.SyncNet && SyncNet.signedIn ? "disabled" : "signed_out";
+        }
+
+        /* From clearSession() and wipeThisDevice(), so every way out of a
+           session (sign-out, erase, everywhere, account deletion, a refused
+           refresh) is covered without each caller knowing about chat.
+           Never rejects. */
+        async function wipe() {
+          outboxSize = 0;
+          outboxFailed = 0;
+          decryptFailures = 0;
+          try {
+            if (window.ChatLive) ChatLive.close();
+          } catch (e) {}
+          try {
+            await ChatStore.wipe();
+          } catch (e) {}
+        }
+
+        return {
+          get state() {
+            return state();
+          },
+          // The password, in memory only, right after Auth accepted it at
+          // sign-in or a reset (12.4). Nothing to do with it yet.
+          passwordReady() {},
+          passwordChanged() {},
+          wipe,
+          outboxCount: () => outboxSize,
+          // For Copy diagnostics: counts and codes only, never names, ids,
+          // text or passwords.
+          diagnostics() {
+            const net = ChatNet.status();
+            return {
+              state: state(),
+              store:
+                ChatStore.persistent === null
+                  ? "not open"
+                  : ChatStore.persistent
+                    ? "indexeddb"
+                    : "memory",
+              rung: "none",
+              lastJoin: "never",
+              cursor: 0,
+              conversations: 0,
+              outbox: outboxSize,
+              outboxFailed,
+              decryptFailures,
+              requestsLastHour: net.requestsLastHour,
+              lastError: net.lastError,
+              lastErrorAt: net.lastErrorAt,
+              clockOffsetMs: null,
+            };
+          },
+        };
+      })();
+      window.ChatStore = ChatStore;
+      window.ChatNet = ChatNet;
+      window.ChatEngine = ChatEngine;
 
       window.leaseTakeOver = function () {
         SessionLease.takeOver();
@@ -47281,6 +48019,7 @@
               ? Sync.forgetEverything()
               : null;
           })
+          .then(() => (window.ChatEngine ? ChatEngine.wipe() : null))
           .then(() => {
             // The data is already gone by this point, so a hiccup while repainting must not cost us the
             // reboot below — the reload is what.
@@ -47385,7 +48124,7 @@
 
         openConfirmModal(
           "Factory Reset",
-          message,
+          message + chatUnsentNote(),
           async () => {
             /* The cloud goes first, while the shadow that enumerates it still
                exists. If it fails, nothing local has been touched and the user
@@ -50302,9 +51041,43 @@
           ["error", err ? `${err.text} at ${stamp(err.at)}` : "none"],
         ];
         const pad = lines.reduce((w, l) => Math.max(w, l[0].length), 0);
+        /* Chat in a block of its own, so the padding above is unchanged.
+           Counts and codes only (blueprint 16.9): never a name, a peer's id,
+           message text or a password. */
+        let chat = null;
+        try {
+          chat = window.ChatEngine ? ChatEngine.diagnostics() : null;
+        } catch (e) {}
+        const chatLines = chat
+          ? [
+              ["state", chat.state],
+              ["store", chat.store],
+              ["socket", `${chat.rung}, last join ${chat.lastJoin}`],
+              ["cursor", String(chat.cursor)],
+              ["chats", String(chat.conversations)],
+              ["outbox", `${chat.outbox} (${chat.outboxFailed} failed)`],
+              ["decrypt", `${chat.decryptFailures} failed`],
+              ["requests", `${chat.requestsLastHour} in the last hour`],
+              [
+                "code",
+                chat.lastError
+                  ? `${chat.lastError} at ${stamp(chat.lastErrorAt)}`
+                  : "none",
+              ],
+              [
+                "clock",
+                chat.clockOffsetMs === null
+                  ? "not measured"
+                  : formatClockOffset(chat.clockOffsetMs),
+              ],
+            ]
+          : [["state", "unavailable"]];
+        const chatPad = chatLines.reduce((w, l) => Math.max(w, l[0].length), 0);
         return (
           "nodrift sync diagnostics\n" +
-          lines.map((l) => `${l[0].padEnd(pad)}  ${l[1]}`).join("\n")
+          lines.map((l) => `${l[0].padEnd(pad)}  ${l[1]}`).join("\n") +
+          "\n\nnodrift chat\n" +
+          chatLines.map((l) => `${l[0].padEnd(chatPad)}  ${l[1]}`).join("\n")
         );
       };
 
@@ -50594,6 +51367,23 @@
       };
 
       window.syncSignOut = async function () {
+        /* Unsent chat messages go with the session, so a sign-out with some
+           in the outbox asks first. Otherwise the same one-click sign-out. */
+        const note = chatUnsentNote();
+        if (note) {
+          openConfirmModal(
+            "Chat messages not sent yet",
+            `${note.trim()} Your shifts and tasks stay on this device.`,
+            syncSignOutNow,
+            true,
+            "Sign out anyway",
+          );
+          return;
+        }
+        return syncSignOutNow();
+      };
+
+      async function syncSignOutNow() {
         const errorEl = document.getElementById("sync-error");
         if (errorEl) {
           delete errorEl.dataset.sticky;
@@ -50614,7 +51404,7 @@
           console.warn("Sign-out failed", e);
         }
         renderSyncCard();
-      };
+      }
 
       /**
        * Signs out and erases this browser, leaving the cloud copy intact.
@@ -50634,6 +51424,20 @@
           if (!navigator.onLine && sessionIsLive(state)) n++;
         } catch (e) {}
         return n;
+      }
+
+      /* Chat messages still in the outbox are erased with the chat store on
+         every way out of a session (blueprint 16.3), so each dialog says so.
+         Empty, so nothing changes, whenever the outbox is. */
+      function chatUnsentNote() {
+        let n = 0;
+        try {
+          if (window.ChatEngine) n = ChatEngine.outboxCount() || 0;
+        } catch (e) {}
+        if (!n) return "";
+        return n === 1
+          ? " 1 chat message hasn't been sent and will be lost."
+          : ` ${n} chat messages haven't been sent and will be lost.`;
       }
 
       window.syncSignOutAndErase = async function () {
@@ -50661,9 +51465,11 @@
             ? `${unsent} change${many ? "s" : ""} on this device ${many ? "have" : "has"} not reached ${account}` +
                 (navigator.onLine ? "" : " (you are offline)") +
                 `. Erasing now deletes ${many ? "them" : "it"} for good. ` +
-                `Cancel and download a backup, or reconnect and let sync finish, to keep ${many ? "them" : "it"}.`
+                `Cancel and download a backup, or reconnect and let sync finish, to keep ${many ? "them" : "it"}.` +
+                chatUnsentNote()
             : `This deletes every shift, task and setting from this device only. ` +
-                `Your data stays in ${account}, so signing in again downloads it back. The app reloads when it is done.`,
+                `Your data stays in ${account}, so signing in again downloads it back. The app reloads when it is done.` +
+                chatUnsentNote(),
           async () => {
             try {
               /* Before the tokens go. Handing the lease back releases the
@@ -50701,7 +51507,8 @@
           `This signs ${account} out of this device and every other one. ` +
             `Other devices stop syncing within the hour, and each will need ` +
             `the password again. Nothing is deleted — the cloud copy and every ` +
-            `device's local copy are left exactly as they are.`,
+            `device's local copy are left exactly as they are.` +
+            chatUnsentNote(),
           async () => {
             const btn = document.getElementById("sync-signout-all-btn");
             if (btn) {
@@ -50739,7 +51546,8 @@
             `on every device you have ever signed in from. It cannot be undone, ` +
             `and the address can be used to sign up again but will not get any ` +
             `of it back. The shifts and tasks stored on this device are not ` +
-            `touched — export them first if you want to keep them.`,
+            `touched — export them first if you want to keep them.` +
+            chatUnsentNote(),
           async () => {
             const btn = document.getElementById("sync-delete-account-btn");
             if (btn) {
