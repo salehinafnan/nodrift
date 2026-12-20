@@ -1,7 +1,8 @@
 # Supabase schema
 
 Everything the sync backend consists of: three tables, three policies, five
-functions, two triggers. Apply `migrations/` in filename order.
+functions, two triggers. 0009–0013 add the chat on top of it. Apply
+`migrations/` in filename order.
 
 | File                                                                  | What it creates                                                                 |
 | :-------------------------------------------------------------------- | :------------------------------------------------------------------------------ |
@@ -13,6 +14,11 @@ functions, two triggers. Apply `migrations/` in filename order.
 | [0006_realtime.sql](migrations/0006_realtime.sql)                     | publishes `session_state` and `records` for realtime — **optional**             |
 | [0007_realtime_columns.sql](migrations/0007_realtime_columns.sql)     | narrows both publications to the columns actually read — **optional**           |
 | [0008_one_write_per_beat.sql](migrations/0008_one_write_per_beat.sql) | folds the session write into the claim so a beat writes the row once, not twice |
+| [0009_chat_schema.sql](migrations/0009_chat_schema.sql)               | chat tables, `chat_private` schema; `chat_config.mode` starts `off`             |
+| [0010_chat_rls.sql](migrations/0010_chat_rls.sql)                     | RLS enabled + forced on every chat table, no policies, API grants revoked       |
+| [0011_chat_functions.sql](migrations/0011_chat_functions.sql)         | the 19 `chat_*` functions, the only way in; `chat_private` helpers              |
+| [0012_chat_realtime.sql](migrations/0012_chat_realtime.sql)           | `chat_inbox_receive` on `realtime.messages`: a user hears only their own inbox  |
+| [0013_chat_cron.sql](migrations/0013_chat_cron.sql)                   | pg_cron job `chat-purge`: deletes messages 24 hours old, every minute           |
 
 0001–0003 were written down after the fact, so that rebuilding production
 starts from SQL rather than from prose.
@@ -65,6 +71,23 @@ before giving up on it. A record the server no longer holds at all was a
 tombstone the prune removed, and the device stops asking.
 
 Aside from this, `migrations/` is the complete database.
+
+## Chat is off until it is switched on
+
+0009–0013 can be applied while no client uses them. `chat_config` holds one
+row, and its `mode` starts as `off`: `chat_bootstrap` then answers
+`enabled: false`, every other chat function `CHAT_DISABLED`, and the app keeps
+chat hidden. `allowlist` admits only the
+users in `chat_allowlist`; `on` admits everyone. Switching back to `off` is the
+instant rollback and needs no deploy:
+
+```sql
+update public.chat_config set mode = 'off' where true;
+```
+
+Unlike the tombstone prune, the chat purge is a migration (0013): messages
+live exactly 24 hours, and the job is part of that rule rather than upkeep.
+Reads stop serving a message at 24 hours whether or not the job has run.
 
 ## The migrations the app does not need
 
