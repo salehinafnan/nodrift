@@ -2465,6 +2465,17 @@
         flex-shrink: 0;
       }
 
+      /* Phones and tablets have no idle lock (see idleLockOn), so its
+         settings, their help and the counter are not shown there. The same
+         query as TOUCH_MEDIA_QUERY. Important, because script sets the
+         threshold row's display inline. */
+      @media (hover: none) and (pointer: coarse) {
+        .idle-setting,
+        #last-seen {
+          display: none !important;
+        }
+      }
+
       /* Column groups for the phone status bar's three-column grid. */
       .m-clock-cluster,
       .m-status-tail {
@@ -15409,10 +15420,12 @@
             </ul>
             <p>
               Turning <strong>Enable idle lock</strong> off stops the first two
-              prompts and lets the timer run without interruption. That is the
-              better setting on a phone, which sits in a pocket generating no
-              typing or scrolling and would otherwise ask you about a gap on
-              nearly every shift. Midnight rollover keeps working either way.
+              prompts and lets the timer run without interruption. Phones and
+              tablets don't use the idle lock at all: a phone sits in a pocket
+              generating no typing or scrolling and would otherwise ask you
+              about a gap on nearly every shift. A pause your computer started
+              still shows on them, to answer there. Midnight rollover keeps
+              working either way.
             </p>
             <hr />
             <h4>Guards against bad entries</h4>
@@ -15910,16 +15923,17 @@
                 away, unless a shift is running or today already has a saved shift
                 — those keep the target they started with.
               </li>
-              <li>
+              <li class="idle-setting">
                 <strong>Enable idle lock</strong> — turns the inactivity and
-                system-pause prompts on or off. Off is usually the right choice on
-                a phone.
+                system-pause prompts on or off. Phones and tablets don't use the
+                idle lock, so it is not shown there: a phone in a pocket
+                generates no typing or scrolling.
               </li>
-              <li>
+              <li class="idle-setting">
                 <strong>Threshold</strong> — how long nodrift waits before
-                deciding you are idle. Type it the same way as any other duration,
-                for example <code>45m</code> or <code>1h 30m</code>. It starts at
-                1 hour, and is only shown while idle lock is on.
+                deciding you are idle. Type it the same way as any other
+                duration, for example <code>45m</code> or <code>1h 30m</code>.
+                It starts at 1 hour, and is only shown while idle lock is on.
               </li>
               <li>
                 <strong>Break reminder</strong> — shows a banner when a break
@@ -20053,7 +20067,7 @@
                 <!-- Card 2: Automatic Tracking & Data Options -->
                 <div class="settings-card settings-group">
                   <!-- Row 1: Enable Idle Lock -->
-                  <div class="settings-row">
+                  <div class="settings-row idle-setting">
                     <span class="settings-label">Enable idle lock</span>
                     <label class="switch">
                       <input
@@ -20069,7 +20083,7 @@
                   <!-- Row 2: Threshold Slider (Indented / Progressive Disclosure) -->
                   <div
                     id="idle-range-container"
-                    class="settings-row flex-col idle-threshold-row"
+                    class="settings-row flex-col idle-threshold-row idle-setting"
                   >
                     <div class="idle-popup-subrow">
                       <span class="settings-label settings-sublabel"
@@ -20090,7 +20104,7 @@
                     </div>
                   </div>
 
-                  <div class="settings-separator"></div>
+                  <div class="settings-separator idle-setting"></div>
 
                   <!-- Break reminder: a banner once a break runs this long,
                        with a way to say work started earlier. -->
@@ -23022,6 +23036,22 @@
         return PHONE_MEDIA_QUERY.matches;
       }
       window.isPhoneLayout = isPhoneLayout;
+
+      /* Phones and tablets, told by touch rather than by width: a desktop
+         browser in a half-screen window is under the phone breakpoint, and
+         it keeps the idle lock its owner relies on (see idleLockOn). Read
+         live, like the breakpoint, because a convertible can switch. The
+         stylesheet hides the idle settings and the counter on the same
+         query. */
+      const TOUCH_MEDIA_QUERY = "(hover: none) and (pointer: coarse)";
+      const TOUCH_MEDIA =
+        typeof window.matchMedia === "function"
+          ? window.matchMedia(TOUCH_MEDIA_QUERY)
+          : null;
+      function isTouchDevice() {
+        return !!TOUCH_MEDIA && TOUCH_MEDIA.matches;
+      }
+      window.isTouchDevice = isTouchDevice;
 
       /* The one reduced-motion test, same shape as the breakpoint above.
 
@@ -36109,6 +36139,33 @@
         }
       }
 
+      /* The one test the four idle-lock triggers share: the inactivity
+         check here, the tick, wake-up recovery and the resume after a
+         reload. Phones and tablets never lock: a phone in a pocket generates
+         no typing or scrolling, so every shift would end in a prompt. A
+         pause a desktop started still reaches them with the session, and
+         resolves there as before. */
+      function idleLockOn() {
+        return state.idleTrackingEnabled !== false && !isTouchDevice();
+      }
+
+      /* A convertible that leaves touch mode starts counting from now: the
+         time it spent as a tablet was not inactivity. */
+      function onTouchModeChange() {
+        if (!isTouchDevice()) {
+          lastActivity = getLocalTime();
+          state.lastActivity = lastActivity;
+        }
+        updateLastSeenUI();
+      }
+      if (TOUCH_MEDIA) {
+        if (typeof TOUCH_MEDIA.addEventListener === "function") {
+          TOUCH_MEDIA.addEventListener("change", onTouchModeChange);
+        } else if (typeof TOUCH_MEDIA.addListener === "function") {
+          TOUCH_MEDIA.addListener(onTouchModeChange);
+        }
+      }
+
       // Inactivity tracker helper
       let lastActivityRegisterTime = 0;
       let lastValidPointerX = null;
@@ -36164,7 +36221,7 @@
         if (
           state.currentMode !== null &&
           !state.idleLock &&
-          state.idleTrackingEnabled !== false &&
+          idleLockOn() &&
           now - lastActivity > _cachedIdleThresholdMs
         ) {
           triggerIdleLock(lastActivity, "inactivity");
@@ -45606,15 +45663,17 @@
           tempImportPlan = null;
 
           if (data.state) {
+            /* Not on a phone or tablet: see onIdleToggleChange. */
+            const idleFromFile = !isTouchDevice();
             state.idleTrackingEnabled =
-              data.state.idleTrackingEnabled !== undefined
+              idleFromFile && data.state.idleTrackingEnabled !== undefined
                 ? data.state.idleTrackingEnabled
                 : state.idleTrackingEnabled;
             if (Number.isFinite(data.state.weeklyGoalHours)) {
               state.weeklyGoalHours = data.state.weeklyGoalHours;
             }
             state.idleThresholdMinutes =
-              data.state.idleThresholdMinutes !== undefined
+              idleFromFile && data.state.idleThresholdMinutes !== undefined
                 ? data.state.idleThresholdMinutes
                 : state.idleThresholdMinutes;
             state.autoEmailEnabled =
@@ -47353,7 +47412,7 @@
 
         if (state.currentMode !== null && !state.idleLock) {
           if (
-            state.idleTrackingEnabled !== false &&
+            idleLockOn() &&
             nowMs - lastActivity > _cachedIdleThresholdMs
           ) {
             triggerIdleLock(lastActivity, "inactivity");
@@ -47470,7 +47529,7 @@
 
         if (state.currentMode !== null && !state.idleLock) {
           if (
-            state.idleTrackingEnabled !== false &&
+            idleLockOn() &&
             observedGapMs > _cachedIdleThresholdMs
           ) {
             /* A tab that was hidden or suspended did not merely go quiet - the
@@ -48464,15 +48523,20 @@
         const lastSeenEl = DOM.lastSeen;
         if (!lastSeenEl) return;
 
-        const secondsIdle = Math.floor((Date.now() - lastActivity) / 1000);
-        let newText, newClass;
-
         const warnEl = document.getElementById("storage-status-warn");
         if (warnEl) {
           warnEl.style.display = window.storageWriteError
             ? "inline-flex"
             : "none";
         }
+
+        /* The counter only means "the idle lock is counting". Phones and
+           tablets have none, so the stylesheet hides it there and this
+           leaves it alone. */
+        if (isTouchDevice()) return;
+
+        const secondsIdle = Math.floor((Date.now() - lastActivity) / 1000);
+        let newText, newClass;
 
         if (secondsIdle < 3) {
           newText = "Active";
@@ -49055,7 +49119,11 @@
         toggleFooterPopup(DOM.syncConfigPopup, renderSyncCard);
       };
 
+      /* Phones and tablets never write the idle settings (the stylesheet
+         hides them there too). They sync newest-edit-wins, so a phone
+         writing "off" would switch the desktop's idle lock off as well. */
       window.onIdleToggleChange = function () {
+        if (isTouchDevice()) return;
         const checkbox = DOM.idleToggle;
         const sliderContainer = DOM.idleRangeContainer;
 
@@ -49068,6 +49136,7 @@
       };
 
       window.onIdleInputBlur = function (val) {
+        if (isTouchDevice()) return;
         if (!val.trim()) {
           const currentMins = state.idleThresholdMinutes || 60;
           const hh = Math.floor(currentMins / 60);
@@ -50621,10 +50690,13 @@
 
       /* And the settings, as they were. Each goes through the path an edit
          would take, so it is validated, redrawn and synced as one. */
+      const IDLE_SETTINGS = ["idleTrackingEnabled", "idleThresholdMinutes"];
       function restoreRestorePointSettings(settings) {
         const s = (settings && settings.state) || {};
         let stateChanged = false;
         Sync.SETTINGS_FIELDS.forEach((k) => {
+          /* Not on a phone or tablet: see onIdleToggleChange. */
+          if (IDLE_SETTINGS.includes(k) && isTouchDevice()) return;
           if (s[k] !== undefined && state[k] !== s[k]) {
             state[k] = s[k];
             stateChanged = true;
@@ -55849,14 +55921,14 @@
           const gapMs = nowWall - lastAlive;
 
           if (gapMs > SESSION_RESUME_GRACE_MS) {
-            if (state.idleTrackingEnabled !== false) {
+            if (idleLockOn()) {
               /* Bank up to the last proof of life and hand the gap to the
                  user. triggerIdleLock measures to that instant with the
                  ratchet bypassed, so the gap itself is not banked. */
               triggerIdleLock(lastAlive, "system");
             } else {
-              /* Idle tracking is off: the user asked for wall time to be
-                 credited unconditionally, so it is. The rollover below still
+              /* Idle tracking is off, or this is a phone or tablet: wall
+                 time is credited unconditionally. The rollover below still
                  caps each calendar day at its own midnight. */
               state.lastHeartbeatWall = nowWall;
             }
@@ -55897,7 +55969,7 @@
           "weekly-goal-hours":
             "Weekly Goal: The hours a full week should add up to. Every daily target, pace figure and weekly bar is measured against it.",
           "idle-toggle":
-            "Idle Lock: Pauses tracking automatically when keyboard/mouse are inactive beyond the threshold.",
+            "Idle Lock: Pauses tracking automatically when keyboard/mouse are inactive beyond the threshold. Phones and tablets don't use it.",
           "idle-input-box":
             "Idle Threshold: Configures the exact amount of inactivity required to trigger the idle lock.",
           "break-nudge-toggle":
