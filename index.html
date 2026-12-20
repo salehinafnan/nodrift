@@ -33908,6 +33908,436 @@
       })();
       window.SyncLive = SyncLive;
 
+      // Chat text rules and end-to-end encryption (blueprint sections 12 and 13).
+      // Pure functions over WebCrypto: no network, no storage.
+      const ChatText = (() => {
+        const MAX_CHARS = 2000;
+        const MAX_MARKS = 8; // combining marks per base character
+        // Pictographs, flags, skin tones, keycaps, tag sequences, emoji variation
+        // selectors. Extended_Pictographic also lists (c), (r) and TM, which are
+        // text.
+        const PICTO = /\p{Extended_Pictographic}/u;
+        const KEEP_PICTO = new Set([0x00a9, 0x00ae, 0x2122]);
+        const isStripped = (cp) =>
+          (cp >= 0x1f1e6 && cp <= 0x1f1ff) || // regional indicators (flags)
+          (cp >= 0x1f3fb && cp <= 0x1f3ff) || // skin tones
+          cp === 0xfe0e ||
+          cp === 0xfe0f || // variation selectors 15/16
+          cp === 0x20e3 || // combining keycap
+          (cp >= 0xe0020 && cp <= 0xe007f) || // tags
+          (cp >= 0xe000 && cp <= 0xf8ff) || // private use
+          cp >= 0xf0000 || // supplementary private use planes
+          // lone surrogates (Array.from yields them singly)
+          (cp >= 0xd800 && cp <= 0xdfff) ||
+          (cp >= 0xfdd0 && cp <= 0xfdef) ||
+          (cp & 0xfffe) === 0xfffe || // noncharacters
+          (cp <= 0x1f && cp !== 0x0a) ||
+          (cp >= 0x7f && cp <= 0x9f) || // controls but LF
+          (cp >= 0x202a && cp <= 0x202e) ||
+          (cp >= 0x2066 && cp <= 0x2069) || // bidi embeddings, overrides, isolates
+          cp === 0x200b ||
+          cp === 0x2060 ||
+          cp === 0xfeff || // zero-width space, word joiner, BOM
+          (cp >= 0x2061 && cp <= 0x2064) || // invisible math operators
+          cp === 0x00ad ||
+          cp === 0x180e ||
+          cp === 0x115f ||
+          cp === 0x1160 ||
+          cp === 0x3164 ||
+          cp === 0xffa0; // soft hyphen and blank lookalikes
+        const isMark = (ch) => /\p{M}/u.test(ch);
+
+        // The one function every path uses: input, before encrypting, on render.
+        function clean(raw) {
+          if (typeof raw !== "string") return "";
+          // NFC so the same text is always the same bytes. (No lookbehind anywhere
+          // in this file: Safari before 16.4 rejects it at parse time, which would
+          // take the whole inline script down with it.)
+          const s = raw
+            .replace(/\r\n?/g, "\n")
+            .replace(/\t/g, "  ")
+            .normalize("NFC");
+          const cps = Array.from(s);
+          const out = [];
+          let marks = 0;
+          let droppedPicto = false;
+          for (let i = 0; i < cps.length; i++) {
+            const ch = cps[i];
+            const cp = ch.codePointAt(0);
+            if (PICTO.test(ch) && !KEEP_PICTO.has(cp)) {
+              droppedPicto = true;
+              // A ZWJ that glued this pictograph to the one before goes with it.
+              if (out.length && out[out.length - 1] === "\u200d") out.pop();
+              continue;
+            }
+            if (isStripped(cp)) continue;
+            if (cp === 0x200d) {
+              // ZWJ stays between letters (Bengali, Devanagari, ...), not after a
+              // pictograph.
+              const next = cps[i + 1];
+              if (
+                droppedPicto &&
+                (!out.length || /\s/.test(out[out.length - 1]))
+              )
+                continue;
+              if (
+                next &&
+                PICTO.test(next) &&
+                !KEEP_PICTO.has(next.codePointAt(0))
+              )
+                continue;
+              out.push(ch);
+              continue;
+            }
+            if (isMark(ch)) {
+              if (++marks > MAX_MARKS) continue;
+            } else {
+              marks = 0;
+              droppedPicto = false;
+            }
+            out.push(ch);
+          }
+          // Trailing/leading blank space and runs of empty lines are noise.
+          return out
+            .join("")
+            .replace(/[ \u00a0]+\n/g, "\n")
+            .replace(/\n{3,}/g, "\n\n")
+            .trim();
+        }
+
+        const length = (s) => Array.from(s).length;
+
+        // What the composer shows and what send() refuses.
+        function check(raw) {
+          const text = clean(raw);
+          const n = length(text);
+          return { text, chars: n, empty: n === 0, tooLong: n > MAX_CHARS };
+        }
+
+        return { clean, check, length, MAX_CHARS };
+      })();
+
+      const ChatCrypto = (() => {
+        const SUITE = "p256-v1";
+        const P = "nodrift-chat/v1";
+        const subtle = globalThis.crypto.subtle;
+        const te = new TextEncoder();
+        const td = new TextDecoder("utf-8", { fatal: true });
+        const PBKDF2_ITERATIONS = 600000;
+        const PAD_BLOCK = 64;
+        const MAX_TEXT_BYTES = 8000;
+
+        // ---- encodings -----------------------------------------------------------
+        function b64uEnc(buf) {
+          const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+          let s = "";
+          for (let i = 0; i < b.length; i += 0x8000)
+            s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+          return btoa(s)
+            .replace(/\+/g, "-")
+            .replace(/\//g, "_")
+            .replace(/=+$/, "");
+        }
+        function b64uDec(str) {
+          if (
+            typeof str !== "string" ||
+            !/^[A-Za-z0-9_-]*$/.test(str) ||
+            str.length % 4 === 1
+          )
+            throw new Error("CHAT_BAD_ENCODING");
+          const s = atob(
+            str.replace(/-/g, "+").replace(/_/g, "/") +
+              "===".slice((str.length + 3) % 4),
+          );
+          const out = new Uint8Array(s.length);
+          for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+          return out;
+        }
+        function uuidBytes(id) {
+          const hex = String(id).toLowerCase().replace(/-/g, "");
+          if (!/^[0-9a-f]{32}$/.test(hex)) throw new Error("CHAT_BAD_ID");
+          const out = new Uint8Array(16);
+          for (let i = 0; i < 16; i++)
+            out[i] = parseInt(hex.slice(2 * i, 2 * i + 2), 16);
+          return out;
+        }
+        const random = (n) =>
+          globalThis.crypto.getRandomValues(new Uint8Array(n));
+
+        // ---- identity keys --------------------------------------------------------
+        // The private key is generated extractable exactly once, so it can go into
+        // the backup; every copy kept on the device is re-imported non-extractable.
+        async function generateIdentity() {
+          const kp = await subtle.generateKey(
+            { name: "ECDH", namedCurve: "P-256" },
+            true,
+            ["deriveBits"],
+          );
+          const pkcs8 = new Uint8Array(
+            await subtle.exportKey("pkcs8", kp.privateKey),
+          );
+          const raw = new Uint8Array(
+            await subtle.exportKey("raw", kp.publicKey),
+          );
+          return {
+            publicKey: b64uEnc(raw),
+            pkcs8: b64uEnc(pkcs8),
+            privateKey: await importPrivate(b64uEnc(pkcs8)),
+          };
+        }
+        const importPrivate = (pkcs8) =>
+          subtle.importKey(
+            "pkcs8",
+            b64uDec(pkcs8),
+            { name: "ECDH", namedCurve: "P-256" },
+            false,
+            ["deriveBits"],
+          );
+        // importKey rejects points that are not on the curve: a malformed or
+        // hostile public key fails here, before it is ever used.
+        async function importPublic(pub) {
+          if (typeof pub !== "string" || !/^B[A-P][A-Za-z0-9_-]{85}$/.test(pub))
+            throw new Error("CHAT_BAD_KEY");
+          return subtle.importKey(
+            "raw",
+            b64uDec(pub),
+            { name: "ECDH", namedCurve: "P-256" },
+            true,
+            [],
+          );
+        }
+
+        // ---- messages -------------------------------------------------------------
+        // Both sides must build the same string, so it names the two people in id
+        // order, each with the key version used, never "sender" and "recipient".
+        function pairInfo(conv, a, akv, b, bkv) {
+          const [lo, hi] =
+            a < b
+              ? [
+                  [a, akv],
+                  [b, bkv],
+                ]
+              : [
+                  [b, bkv],
+                  [a, akv],
+                ];
+          return `${P}|ck|${conv}|${lo[0]}:${lo[1]}|${hi[0]}:${hi[1]}`;
+        }
+        const aadFor = (m) =>
+          te.encode(`${P}|msg|${m.conv}|${m.id}|${m.sender}|${m.skv}|${m.rkv}`);
+
+        // One ECDH per (conversation, key pair), cached by the caller; one HKDF per
+        // message.
+        async function pairKey(myPrivate, peerPublic) {
+          const bits = await subtle.deriveBits(
+            { name: "ECDH", public: peerPublic },
+            myPrivate,
+            256,
+          );
+          return subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
+        }
+        const messageKey = (pair, info, id) =>
+          subtle.deriveKey(
+            {
+              name: "HKDF",
+              hash: "SHA-256",
+              salt: uuidBytes(id),
+              info: te.encode(info + "|msg"),
+            },
+            pair,
+            { name: "AES-GCM", length: 256 },
+            false,
+            ["encrypt", "decrypt"],
+          );
+
+        // 0x01 | UTF-8 text | 0x80 | zeros, to a multiple of 64 bytes: the server
+        // and the network see message length only to the nearest 64 bytes.
+        function pad(text) {
+          const body = te.encode(text);
+          if (body.length > MAX_TEXT_BYTES) throw new Error("CHAT_TOO_LONG");
+          const out = new Uint8Array(
+            Math.ceil((body.length + 2) / PAD_BLOCK) * PAD_BLOCK,
+          );
+          out[0] = 0x01;
+          out.set(body, 1);
+          out[body.length + 1] = 0x80;
+          return out;
+        }
+        function unpad(bytes) {
+          if (
+            bytes.length < PAD_BLOCK ||
+            bytes.length % PAD_BLOCK ||
+            bytes[0] !== 0x01
+          )
+            throw new Error("CHAT_BAD_PLAINTEXT");
+          let end = bytes.length - 1;
+          while (end > 0 && bytes[end] === 0) end--;
+          if (bytes[end] !== 0x80) throw new Error("CHAT_BAD_PLAINTEXT");
+          return td.decode(bytes.subarray(1, end));
+        }
+
+        // m: { conv, id, sender, skv, recipient, rkv } ; pair from pairKey()
+        async function seal(pair, m, text) {
+          const info = pairInfo(m.conv, m.sender, m.skv, m.recipient, m.rkv);
+          const iv = random(12);
+          const key = await messageKey(pair, info, m.id);
+          const ct = await subtle.encrypt(
+            { name: "AES-GCM", iv, additionalData: aadFor(m), tagLength: 128 },
+            key,
+            pad(text),
+          );
+          return { iv: b64uEnc(iv), ct: b64uEnc(ct) };
+        }
+        async function open(pair, m, box) {
+          const info = pairInfo(m.conv, m.sender, m.skv, m.recipient, m.rkv);
+          const key = await messageKey(pair, info, m.id);
+          let pt;
+          try {
+            pt = await subtle.decrypt(
+              {
+                name: "AES-GCM",
+                iv: b64uDec(box.iv),
+                additionalData: aadFor(m),
+                tagLength: 128,
+              },
+              key,
+              b64uDec(box.ct),
+            );
+          } catch (e) {
+            throw new Error("CHAT_DECRYPT_FAILED");
+          }
+          return unpad(new Uint8Array(pt));
+        }
+
+        // ---- key backup: sealed under the person's nodrift password (D1) --------
+        // The password that signs in to nodrift is the only thing that opens it, so
+        // a new device that signs in can read chat at once. The server stores only
+        // this box; Supabase Auth sees the password itself at every sign-in, which
+        // is the trade-off decision D1 accepts. A wrong password and a box sealed
+        // under an older password look the same here: both are CHAT_WRONG_PASSWORD,
+        // and the engine tells them apart by asking Auth (section 12.5).
+        const boxAad = (user, kv) =>
+          te.encode(`${P}|backup|${user}|${kv}|password`);
+        async function passwordKek(password, salt, it) {
+          const base = await subtle.importKey(
+            "raw",
+            te.encode(String(password).normalize("NFKC")),
+            "PBKDF2",
+            false,
+            ["deriveKey"],
+          );
+          return subtle.deriveKey(
+            { name: "PBKDF2", hash: "SHA-256", salt, iterations: it },
+            base,
+            { name: "AES-GCM", length: 256 },
+            false,
+            ["encrypt", "decrypt"],
+          );
+        }
+        // bundle: { v: 1, suite, user, keys: [{ kv, pk, sk }] }, every version the
+        // sealing device holds in the clear.
+        async function sealBundle(bundle, user, kv, password) {
+          const salt = random(16);
+          const iv = random(12);
+          const kek = await passwordKek(password, salt, PBKDF2_ITERATIONS);
+          const ct = await subtle.encrypt(
+            { name: "AES-GCM", iv, additionalData: boxAad(user, kv) },
+            kek,
+            te.encode(JSON.stringify(bundle)),
+          );
+          return {
+            v: 1,
+            kdf: "pbkdf2-sha256",
+            it: PBKDF2_ITERATIONS,
+            salt: b64uEnc(salt),
+            iv: b64uEnc(iv),
+            ct: b64uEnc(ct),
+          };
+        }
+        async function openBundle(box, user, kv, password) {
+          if (!box || box.v !== 1 || box.kdf !== "pbkdf2-sha256")
+            throw new Error("CHAT_BAD_BACKUP");
+          if (
+            !Number.isInteger(box.it) ||
+            box.it < PBKDF2_ITERATIONS ||
+            box.it > 10000000
+          )
+            throw new Error("CHAT_BAD_BACKUP");
+          const kek = await passwordKek(password, b64uDec(box.salt), box.it);
+          let pt;
+          try {
+            pt = await subtle.decrypt(
+              {
+                name: "AES-GCM",
+                iv: b64uDec(box.iv),
+                additionalData: boxAad(user, kv),
+              },
+              kek,
+              b64uDec(box.ct),
+            );
+          } catch (e) {
+            throw new Error("CHAT_WRONG_PASSWORD");
+          }
+          const bundle = JSON.parse(td.decode(new Uint8Array(pt)));
+          if (
+            bundle.v !== 1 ||
+            bundle.suite !== SUITE ||
+            bundle.user !== user ||
+            !Array.isArray(bundle.keys)
+          )
+            throw new Error("CHAT_BAD_BACKUP");
+          return bundle;
+        }
+
+        // ---- safety code: 60 digits, the same on both phones ----------------------
+        async function fingerprint(user, pub) {
+          let h = te.encode(`${P}|fp|${user}|${pub}`);
+          for (let i = 0; i < 5200; i++)
+            h = new Uint8Array(await subtle.digest("SHA-512", h));
+          let out = "";
+          for (let i = 0; i < 30; i += 5) {
+            const n =
+              (h[i] * 2 ** 32 +
+                ((h[i + 1] << 24) >>> 0) +
+                (h[i + 2] << 16) +
+                (h[i + 3] << 8) +
+                h[i + 4]) %
+              100000;
+            out += String(n).padStart(5, "0");
+          }
+          return out;
+        }
+        async function safetyCode(a, apub, b, bpub) {
+          const [x, y] = await Promise.all([
+            fingerprint(a, apub),
+            fingerprint(b, bpub),
+          ]);
+          return (a < b ? x + y : y + x).match(/.{5}/g).join(" ");
+        }
+
+        return {
+          SUITE,
+          PBKDF2_ITERATIONS,
+          b64uEnc,
+          b64uDec,
+          uuidBytes,
+          generateIdentity,
+          importPrivate,
+          importPublic,
+          pairKey,
+          pairInfo,
+          seal,
+          open,
+          pad,
+          unpad,
+          sealBundle,
+          openBundle,
+          safetyCode,
+        };
+      })();
+      window.ChatText = ChatText;
+      window.ChatCrypto = ChatCrypto;
+
       window.leaseTakeOver = function () {
         SessionLease.takeOver();
       };
