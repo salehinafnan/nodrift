@@ -16,7 +16,7 @@
  *   account for anybody who asks -- authentication would prove only that the
  *   caller is *a* user, not that they are *that* user.
  *
- * No supabase-js. Two plain fetches do the whole job, for the same reason the
+ * No supabase-js. Three plain fetches do the whole job, for the same reason the
  * app itself does without it, and it keeps a third-party dependency out of the
  * one place in this project that holds the service-role key.
  *
@@ -94,7 +94,33 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ message: "Not signed in" }, 401, origin);
   }
 
-  /* Step two: delete that id and only that id. records, session_state and
+  /* Step two: leave chat as the caller, with their own token, so the
+   * ordered leave path deletes their conversations for both people before
+   * the cascade does (blueprint 16.9). The cascade alone is also safe, so a
+   * failure here -- chat off, or its functions not installed -- is logged and
+   * the deletion goes on. */
+  try {
+    const left = await fetch(`${url}/rest/v1/rpc/chat_leave`, {
+      method: "POST",
+      headers: {
+        Authorization: auth,
+        apikey: anon,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    if (!left.ok) {
+      console.error(
+        "chat_leave failed",
+        left.status,
+        await left.text().catch(() => ""),
+      );
+    }
+  } catch (e) {
+    console.error("chat_leave failed", e);
+  }
+
+  /* Step three: delete that id and only that id. records, session_state and
    * devices all reference auth.users ON DELETE CASCADE, so this one call
    * takes the rows with it -- see supabase/migrations/0001_schema.sql. */
   const gone = await fetch(

@@ -14077,7 +14077,9 @@
           ========================================================================= */
       .tab-btn[hidden],
       .chat-tab-badge[hidden],
-      .chat-tab [hidden] {
+      .chat-tab [hidden],
+      .chat-safety [hidden],
+      #sync-chat-heading[hidden] {
         display: none !important;
       }
 
@@ -14676,6 +14678,227 @@
         overflow: hidden;
         clip-path: inset(50%);
         white-space: nowrap;
+      }
+
+      /* People, Chat settings and a chat's menu. */
+      .chat-head .chat-icon-btn[aria-pressed="true"] {
+        background: var(--surface-1-selected);
+        color: var(--text-main);
+      }
+
+      .chat-pane-close {
+        display: none;
+      }
+
+      @container (min-width: 900px) {
+        .chat-pane-close {
+          display: inline-flex;
+          margin-left: auto;
+        }
+      }
+
+      .chat-search {
+        padding: 10px 4px 6px;
+      }
+
+      .chat-person,
+      .chat-blocked li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 8px;
+      }
+
+      .chat-more {
+        align-self: center;
+        margin: 6px 0;
+      }
+
+      .chat-empty .chat-link {
+        margin-top: 6px;
+      }
+
+      .chat-settings {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        width: 100%;
+        max-width: 560px;
+        box-sizing: border-box;
+        padding: 14px 4px;
+      }
+
+      .chat-set-part {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .chat-set-part h4 {
+        margin: 0;
+        color: var(--text-muted);
+        font-size: var(--text-xs);
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .chat-set-part p {
+        margin: 0;
+        color: var(--text-muted);
+        line-height: 1.5;
+      }
+
+      .chat-set-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .chat-set-part > .chat-btn {
+        align-self: flex-start;
+      }
+
+      .chat-rename {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .chat-rename .chat-actions .chat-btn {
+        flex: 0 0 auto;
+      }
+
+      .chat-blocked {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .chat-blocked li.chat-note {
+        padding: 0;
+      }
+
+      .chat-menu-wrap {
+        position: relative;
+      }
+
+      .chat-menu {
+        position: absolute;
+        top: calc(100% + 4px);
+        right: 0;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        min-width: 170px;
+        padding: 4px;
+        background: var(--surface-2-solid);
+        border: var(--hairline);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-card);
+      }
+
+      .chat-menu-item {
+        padding: 8px 10px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: none;
+        color: var(--text-main);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .chat-menu-item:hover,
+      .chat-menu-item:focus-visible {
+        background: var(--surface-1-selected);
+        outline: none;
+      }
+
+      .chat-menu-item[data-tone="danger"] {
+        color: var(--accent-break);
+      }
+
+      .chat-verified {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--accent-work);
+        font-size: var(--text-xs);
+        font-weight: 600;
+      }
+
+      .chat-verified svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      /* The safety code sheet. */
+      .chat-safety {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-bottom: 14px;
+        color: var(--text-main);
+        font-size: var(--text-sm);
+      }
+
+      .chat-safety-names {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        color: var(--text-muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+      }
+
+      .chat-safety-names span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .chat-code {
+        display: grid;
+        grid-template-columns: repeat(4, auto);
+        justify-content: center;
+        gap: 10px 18px;
+        padding: 16px 12px;
+        background: var(--surface-1);
+        border: var(--hairline);
+        border-radius: var(--radius-md);
+        font-family: var(--font-mono);
+        font-size: 1.0625rem;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.06em;
+      }
+
+      .chat-code .chat-note {
+        grid-column: 1 / -1;
+        margin: 0;
+        font-family: var(--font-sans);
+        letter-spacing: normal;
+        text-align: center;
+      }
+
+      .chat-safety .modal-body-text,
+      .chat-safety .chat-switch-row p {
+        margin: 0;
+      }
+
+      .chat-safety-alarm {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        color: var(--accent-break);
+      }
+
+      .chat-safety-alarm p {
+        margin: 0;
       }
 
       :root[data-theme="theme-eink"] .chat-bubble {
@@ -16949,6 +17172,26 @@
             class="btn-warning-outline idle-action-btn"
           >
             Confirm
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chat: a conversation's safety code (blueprint 12.6, 17.2). ChatUI
+         draws the body; the digits are made on this device from the keys
+         pinned here. -->
+    <div id="chat-safety-modal" class="modal-overlay">
+      <div
+        class="modal-container modal-width-sm accent-info"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="chat-safety-title"
+      >
+        <h3 id="chat-safety-title" class="modal-header">Safety code</h3>
+        <div id="chat-safety-body" class="chat-safety"></div>
+        <div class="action-row">
+          <button class="btn-secondary" onclick="ChatUI.closeSafety()">
+            Close
           </button>
         </div>
       </div>
@@ -21540,6 +21783,23 @@
                     </div>
                   </div>
 
+                  <!-- Chat keeps its settings in its own tab; this is the way
+                       there from the account. Shown while chat is. -->
+                  <div
+                    class="sync-details-heading"
+                    id="sync-chat-heading"
+                    hidden
+                  >
+                    <span class="settings-label">Chat</span>
+                    <button
+                      type="button"
+                      class="sync-heading-action"
+                      onclick="ChatUI.openSettings()"
+                    >
+                      Chat settings
+                    </button>
+                  </div>
+
                   <div class="sync-details-heading">
                     <span class="settings-label">Danger zone</span>
                   </div>
@@ -24471,6 +24731,15 @@
         "sprite-114": '<polyline points="20 6 9 17 4 12"></polyline>',
         /* Back. */
         "sprite-115": '<polyline points="15 18 9 12 15 6"></polyline>',
+        /* More: a chat's menu. */
+        "sprite-116":
+          '<circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle>',
+        /* A shield with a check: the safety code compared. */
+        "sprite-117":
+          '<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"></path><polyline points="9 12 11 14 15 10"></polyline>',
+        /* Two people: People, where chats start. */
+        "sprite-118":
+          '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
       };
 
       function getSprite(id) {
@@ -35694,6 +35963,7 @@
         const OFF_VISIBLE_MS = 5 * MIN; // fewest minutes between off re-checks
         const GAP_MS = 2000; // between two polls, at least
         const EVERY = { open: 5000, list: 30000, app: 120000, live: 5 * MIN };
+        const PEER_MS = 30000; // a hidden peer in the open conversation
         const LIVE_HIDDEN_MS = 5 * MIN; // nudges still count once hidden
         const LEADER_MS = 2000;
         const READ_MS = 1000;
@@ -35824,10 +36094,18 @@
           offline = v;
           emit("state");
         }
-        function notice(type) {
+        // Notices reach the other tabs too, by their type alone.
+        function notice(type, heard) {
           if (notices.some((n) => n.type === type)) return;
           notices = [...notices, { type, at: Date.now() }];
           emit("notice");
+          if (!heard) post("chat:notice", { notice: type });
+        }
+        function unnotice(type, heard) {
+          if (!notices.some((n) => n.type === type)) return;
+          notices = notices.filter((n) => n.type !== type);
+          emit("notice");
+          if (!heard) post("chat:dismiss", { notice: type });
         }
         function save(name, value) {
           if (storeOpen) ChatStore.meta.set(name, value).catch(quiet);
@@ -36182,10 +36460,11 @@
         }
         function every() {
           if (document.hidden) return null;
-          if (liveJoined()) return EVERY.live;
+          if (liveJoined()) return hiddenPeer() ? PEER_MS : EVERY.live;
           const focused =
             typeof document.hasFocus !== "function" || document.hasFocus();
           if (view.conversation && focused) return EVERY.open;
+          if (hiddenPeer()) return PEER_MS;
           if (view.conversation || view.list) return EVERY.list;
           return EVERY.app;
         }
@@ -36279,6 +36558,7 @@
             await sweep();
             alive(ep);
             changed();
+            await recheckPeer();
             if (st === "ready") flushOutbox();
           } catch (e) {
             if (codeOf(e) === STOPPED || ep !== epoch) return;
@@ -36288,6 +36568,31 @@
             retryMs = backoff();
             if (e.transient) setOffline(true);
             else quiet(e);
+          }
+        }
+
+        /* Unblocking wakes only the person who unblocks (the other side was
+           never told of the block), so a peer shown as hidden in the open
+           conversation is asked about again every 30 seconds:
+           chat_open_direct answers only once sending can work again. */
+        let peerCheck = { id: null, at: 0 };
+        function hiddenPeer() {
+          const c = view.conversation && convs.get(view.conversation);
+          const p = c && peers.get(c.peer_id);
+          return p && p.state === "hidden" ? c : null;
+        }
+        async function recheckPeer() {
+          const c = hiddenPeer();
+          if (!c || st !== "ready" || (me && me.visible === false)) return;
+          if (peerCheck.id === c.id && Date.now() - peerCheck.at < PEER_MS) {
+            return;
+          }
+          peerCheck = { id: c.id, at: Date.now() };
+          try {
+            await openDirect(c.peer_id);
+          } catch (e) {
+            if (codeOf(e) === STOPPED) throw e;
+            if (e.code !== "CHAT_PEER_UNAVAILABLE") quiet(e);
           }
         }
 
@@ -36595,9 +36900,14 @@
         // A version seen anywhere: a line if it is newer than any known one.
         function noteVersion(p, v) {
           const known = Math.max(maxPin(p), p.key_version || 0);
-          if (known && v > known) keyLine(p, v);
+          if (known && v > known) {
+            keyLine(p, v);
+            p.verified = null; // compared for the old key only
+          }
           p.key_version = Math.max(p.key_version || 0, v);
         }
+        // The key a safety code is made from: the newest pinned one.
+        const currentPk = (p) => p.pins[p.key_version || maxPin(p)] || null;
 
         // chat_keys for a peer, once at a time and not more than every 10
         // seconds unless forced (a decrypt that needs a key asks again on
@@ -36785,6 +37095,12 @@
                 read: c.read || 0,
                 unread: unreadOf(c),
                 alarm: !!p.alarm,
+                verified: !!(
+                  p.pins &&
+                  !p.alarm &&
+                  p.verified &&
+                  p.verified === currentPk(p)
+                ),
                 deleted: !!c.deleted,
                 draft: c.draft || "",
               };
@@ -36982,6 +37298,8 @@
               }
               failures = 0;
               setOffline(false);
+              unnotice("send_min");
+              unnotice("send_day");
               return "sent";
             } catch (e) {
               alive(ep);
@@ -37041,7 +37359,7 @@
             return "stop";
           }
           if (code === "CHAT_RATE_LIMITED") {
-            if (e.detail === "send_day") notice("send_day");
+            notice(e.detail === "send_day" ? "send_day" : "send_min");
             const wait = e.detail === "send_day" ? 60 * MIN : MIN;
             holdUntil = Date.now() + wait;
             later("flush", wait, flushOutbox);
@@ -37485,8 +37803,7 @@
           const b = await act("chat_set_visibility", { p_visible: !!visible });
           await afterProfile(b);
           if (visible) {
-            notices = notices.filter((n) => n.type !== "hidden");
-            emit("notice");
+            unnotice("hidden");
             flushOutbox();
           }
           requestPoll();
@@ -37506,6 +37823,12 @@
         }
         async function block(userId) {
           const r = await act("chat_block", { p_user: userId });
+          const p = peers.get(userId);
+          if (p) {
+            p.state = "blocked";
+            await ChatStore.peers.put(p);
+            changed();
+          }
           requestPoll();
           return r;
         }
@@ -37521,10 +37844,21 @@
           const c = convs.get(id);
           const p = c && peers.get(c.peer_id);
           const mine = me && keys.get(me.key_version);
-          const v = p && (p.alarm ? p.alarm.v : p.key_version || maxPin(p));
-          const theirs = p && (p.alarm ? p.alarm.pk : p.pins[v]);
-          if (!mine || !theirs) return null;
-          return ChatCrypto.safetyCode(uid, mine.pk, c.peer_id, theirs);
+          const theirs = () => p && (p.alarm ? p.alarm.pk : currentPk(p));
+          if (p && !theirs()) await refreshPeerKeys(c.peer_id, true);
+          if (!mine || !theirs()) return null;
+          return ChatCrypto.safetyCode(uid, mine.pk, c.peer_id, theirs());
+        }
+        // "Mark as verified" (17.2): for the key compared, until it changes.
+        async function setVerified(id, on) {
+          const c = convs.get(id);
+          const p = c && peers.get(c.peer_id);
+          const pk = p && currentPk(p);
+          if (!p || (on && (!pk || p.alarm))) return false;
+          p.verified = on ? pk : null;
+          await ChatStore.peers.put(p);
+          changed(id);
+          return true;
         }
         // After comparing codes: the new key becomes the pinned one.
         async function acceptKey(id) {
@@ -37533,6 +37867,7 @@
           if (!p || !p.alarm) return;
           p.pins = { ...p.pins, [p.alarm.v]: p.alarm.pk };
           p.alarm = null;
+          p.verified = null;
           await ChatStore.peers.put(p);
           changed(id);
         }
@@ -37565,6 +37900,12 @@
         async function onTabMessage(ev) {
           const d = ev && ev.data;
           if (!d || !uid || d.uid !== uid) return;
+          if (d.type === "chat:notice" || d.type === "chat:dismiss") {
+            if (typeof d.notice !== "string") return;
+            if (d.type === "chat:notice") notice(d.notice, true);
+            else unnotice(d.notice, true);
+            return;
+          }
           const ep = epoch;
           try {
             if (d.type === "chat:wiped") {
@@ -37670,6 +38011,9 @@
           held = null;
           clearTimeout(heldTimer);
           parked = window.SyncNet && SyncNet.signedIn ? SyncNet.userId : null;
+          try {
+            localStorage.removeItem("nodrift_chat_toasts");
+          } catch (e) {}
           st = window.SyncNet && SyncNet.signedIn ? "disabled" : "signed_out";
           emit("state");
           try {
@@ -37743,10 +38087,7 @@
           get notices() {
             return notices.slice();
           },
-          dismiss(type) {
-            notices = notices.filter((n) => n.type !== type);
-            emit("notice");
-          },
+          dismiss: (type) => unnotice(type),
           onChange(fn) {
             listeners.add(fn);
             return () => listeners.delete(fn);
@@ -37781,6 +38122,7 @@
           unblock,
           blocks: () => act("chat_blocks", {}),
           safetyCode,
+          setVerified,
           acceptKey,
           setView(v) {
             view = {
@@ -37845,6 +38187,21 @@
           "Visible: people who are also visible can find you and message you.";
         const HIDDEN_TEXT =
           "Hidden: nobody can find you or message you, and your name is hidden from people you've talked to. You can still read your chats.";
+        // Banners for the engine's notices (16.2, 17.2), offline aside.
+        const NOTICES = {
+          memory:
+            "This browser can't keep chat on this device, so it asks for your password on each visit.",
+          renewed:
+            "Your chat key was renewed because your password changed. Messages from before that can't be read on this device.",
+          rotate_limit:
+            "Your chat key was renewed too many times today. Try again tomorrow.",
+          send_min:
+            "You're sending messages too quickly. Try again in a minute.",
+          send_day:
+            "You've sent as many messages as chat allows in a day. The rest will send when the limit resets.",
+          hidden: "You're hidden, so your messages can't be sent.",
+        };
+        const TOASTS_KEY = "nodrift_chat_toasts"; // "off" turns toasts off
 
         const E = window.ChatEngine;
         const root = document.getElementById("tab-chat");
@@ -37861,6 +38218,12 @@
         let sig = "";
         let drawing = 0;
         let unlockWait = null;
+        let pane = null; // "people" or "settings", while no chat is open
+        let people = null; // the People pane's search, while it is drawn
+        let safetyFor = null; // the chat whose safety code is on screen
+        const safety = {};
+        const unreadSeen = new Map(); // for the arrival toast
+        let seeded = false;
         const els = {};
 
         /* ── small helpers ── */
@@ -37899,7 +38262,38 @@
         const label = (c) =>
           c && c.peer && c.peer.username
             ? "@" + c.peer.username
-            : "Hidden user";
+            : c && c.peer && c.peer.state === "blocked"
+              ? "Blocked"
+              : "Hidden user";
+        // In a sentence: "@ana", or "this person" when the name is hidden.
+        const named = (c) =>
+          c && c.peer && c.peer.username
+            ? "@" + c.peer.username
+            : "this person";
+        const errText = (e) => {
+          const c = e && e.code;
+          return c === "CHAT_RATE_LIMITED"
+            ? "Too many tries. Try again in a few minutes."
+            : c === "CHAT_NETWORK"
+              ? "Couldn't reach the server. Try again."
+              : "That didn't work. Try again.";
+        };
+        async function busy(b, fn) {
+          b.disabled = true;
+          try {
+            await fn();
+          } catch (e) {
+            showAppToast(errText(e), "error");
+          }
+          b.disabled = false;
+        }
+        const toastsOn = () => {
+          try {
+            return localStorage.getItem(TOASTS_KEY) !== "off";
+          } catch (e) {
+            return true;
+          }
+        };
         function avatar(c) {
           const name = c && c.peer && c.peer.username;
           return h(
@@ -37932,6 +38326,10 @@
           if (ms >= today - 6 * 86400000) return fmt(ms, { weekday: "short" });
           return fmt(ms, { month: "short", day: "numeric" });
         }
+        // A date and time in the device's zone, for a cooldown's end.
+        function longDate(ms) {
+          return `${fmt(ms, { weekday: "short", month: "short", day: "numeric" })}, ${clock(ms)}`;
+        }
         function dayLabel(ms) {
           const d = midnight(ms);
           const today = midnight(Date.now());
@@ -37961,14 +38359,18 @@
           }
           if (!ok) {
             ob = null;
+            pane = null;
             closeConv(true);
+            closeSafety();
           }
-          const n = ok
-            ? E.conversations().reduce(
-                (t, c) => t + (c.deleted ? 0 : c.unread || 0),
-                0,
-              )
-            : 0;
+          const head = document.getElementById("sync-chat-heading");
+          if (head) head.hidden = !ok;
+          const list = ok ? E.conversations() : [];
+          arrivals(list);
+          const n = list.reduce(
+            (t, c) => t + (c.deleted ? 0 : c.unread || 0),
+            0,
+          );
           if (tabBadge) {
             tabBadge.hidden = !n;
             tabBadge.textContent = n > 9 ? "9+" : String(n);
@@ -37997,6 +38399,42 @@
           if (!available) return;
           if (window.MobileShell && MobileShell.active) return;
           switchTab("chat");
+        }
+
+        // From the sync panel (17.2).
+        function openSettings() {
+          if (!available || (window.MobileShell && MobileShell.active)) return;
+          const pop = document.getElementById("sync-config-popup");
+          if (pop && pop.classList.contains("show")) toggleSyncPopup();
+          switchTab("chat");
+          if (E.state === "ready" || E.state === "locked") openPane("settings");
+        }
+
+        /* A toast when a message arrives in a chat that is not open (D10):
+           the name at most, never the text, and only for what came in the
+           last two minutes, so opening the app is not a burst of them. */
+        function arrivals(list) {
+          const on = E.state === "ready" || E.state === "locked";
+          const fresh = E.serverNow() - 120000;
+          let hit = null;
+          for (const c of list) {
+            const n = c.deleted ? 0 : c.unread || 0;
+            const was = unreadSeen.get(c.id) || 0;
+            unreadSeen.set(c.id, n);
+            if (seeded && n > was && c.last_ms > fresh) {
+              if (!(shown && openId === c.id)) hit = c;
+            }
+          }
+          seeded = on;
+          if (!on) unreadSeen.clear();
+          if (hit && !document.hidden && toastsOn()) {
+            showAppToast(
+              hit.peer.username
+                ? `New message from @${hit.peer.username}`
+                : "New message",
+              "info",
+            );
+          }
         }
 
         // What is on screen decides how often the engine polls (16.4).
@@ -38036,6 +38474,11 @@
           if (view !== drawn) {
             drawn = view;
             sig = "";
+            if (view !== "split") {
+              pane = null;
+              closeConv(true);
+              closeSafety();
+            }
             for (const k of Object.keys(els)) delete els[k];
             root.replaceChildren();
             if (view === "intro") drawIntro();
@@ -38046,7 +38489,8 @@
             drawBanners();
             drawUnlock();
             drawList();
-            drawConv();
+            drawRight();
+            syncSafety();
           }
         }
 
@@ -38366,6 +38810,19 @@
           els.me = h("span", { class: "chat-me" });
           els.list = h("ul", { class: "chat-list", "aria-label": "Chats" });
           els.rows = new Map();
+          const paneBtn = (name, text, sprite) =>
+            h(
+              "button",
+              {
+                class: "chat-icon-btn",
+                type: "button",
+                "aria-label": text,
+                title: text,
+                "data-pane": name,
+                onclick: () => (pane === name ? closePane() : openPane(name)),
+              },
+              icon(sprite),
+            );
           els.listCol = h(
             "div",
             { class: "chat-col chat-list-col" },
@@ -38374,6 +38831,8 @@
               { class: "chat-head" },
               h("h3", { text: "Chats" }),
               els.me,
+              paneBtn("people", "People", "sprite-118"),
+              paneBtn("settings", "Chat settings", "sprite-036"),
             ),
             els.unlock,
             els.list,
@@ -38397,31 +38856,36 @@
               "Offline. Messages will send when you're back.",
             ]);
           }
-          if (E.notices.some((n) => n.type === "renewed")) {
-            want.push([
-              "renewed",
-              "Your chat key was renewed because your password changed. Messages from before that can't be read on this device.",
-            ]);
+          for (const n of E.notices) {
+            if (NOTICES[n.type]) want.push([n.type, NOTICES[n.type]]);
           }
           const key = want.map((w) => w[0]).join();
           if (els.banners.dataset.key === key) return;
           els.banners.dataset.key = key;
           els.banners.replaceChildren(
-            ...want.map(([type, text]) =>
-              h(
-                "div",
-                { class: "chat-banner", role: "status" },
-                h("span", { text }),
+            ...want.map(([type, text]) => {
+              const b =
                 type === "offline"
                   ? null
                   : h("button", {
                       class: "btn-secondary chat-btn small",
                       type: "button",
-                      text: "OK",
-                      onclick: () => E.dismiss(type),
-                    }),
-              ),
-            ),
+                      text: type === "hidden" ? "Become visible" : "OK",
+                    });
+              if (b) {
+                b.addEventListener("click", () =>
+                  type === "hidden"
+                    ? busy(b, () => E.setVisibility(true))
+                    : E.dismiss(type),
+                );
+              }
+              return h(
+                "div",
+                { class: "chat-banner", role: "status", "data-type": type },
+                h("span", { text }),
+                b,
+              );
+            }),
           );
         }
 
@@ -38532,16 +38996,26 @@
         function drawList() {
           const me = E.me;
           els.me.textContent = me && me.username ? "@" + me.username : "";
+          for (const b of els.listCol.querySelectorAll("[data-pane]")) {
+            b.setAttribute("aria-pressed", String(b.dataset.pane === pane));
+          }
           const list = E.conversations().filter((c) => !c.deleted);
           const cutoff = E.serverNow() - E.ttl;
           if (!list.length) {
             if (!els.list.querySelector(".chat-empty")) {
               els.rows.clear();
               els.list.replaceChildren(
-                h("li", {
-                  class: "chat-empty",
-                  text: "No chats yet. Find someone in People.",
-                }),
+                h(
+                  "li",
+                  { class: "chat-empty" },
+                  h("p", { text: "No chats yet. Find someone in People." }),
+                  h("button", {
+                    class: "chat-link",
+                    type: "button",
+                    text: "Find people",
+                    onclick: () => openPane("people"),
+                  }),
+                ),
               );
             }
             return;
@@ -38624,10 +39098,18 @@
           clearTimeout(deletedTimer);
           if (openId !== id) limit = PAGE;
           openId = id;
+          pane = null;
           sig = "";
-          if (els.split) els.split.setAttribute("data-open", "");
+          showRight();
           tellEngine();
           later();
+        }
+
+        // One column: the right side is shown for a chat or a pane.
+        function showRight() {
+          if (els.split) {
+            els.split.toggleAttribute("data-open", !!(openId || pane));
+          }
         }
 
         function closeConv(quietly) {
@@ -38635,7 +39117,7 @@
           clearTimeout(deletedTimer);
           openId = null;
           sig = "";
-          if (els.split) els.split.removeAttribute("data-open");
+          showRight();
           if (quietly) return;
           tellEngine();
           draw();
@@ -38643,8 +39125,12 @@
           if (row) row.btn.focus({ preventScroll: true });
         }
 
-        async function drawConv() {
+        async function drawRight() {
           const c = openId && conv(openId);
+          if (pane !== "people") people = null;
+          if (pane !== "settings") els.set = null;
+          if (!openId && pane === "people") return drawPeople();
+          if (!openId && pane === "settings") return drawSettings();
           if (!openId) {
             if (els.convFor !== null) {
               els.convFor = null;
@@ -38672,8 +39158,12 @@
             return;
           }
           if (els.convFor !== c.id) buildConv(c);
-          els.convName.textContent = label(c);
-          els.convName.classList.toggle("mono", !!c.peer.username);
+          if (els.convName.textContent !== label(c)) {
+            els.convName.textContent = label(c);
+            els.convName.classList.toggle("mono", !!c.peer.username);
+            els.convAv.replaceWith((els.convAv = avatar(c)));
+          }
+          els.convVerified.hidden = !c.verified;
           drawStop(c);
           const run = ++drawing;
           const rows = await E.messages(c.id);
@@ -38695,6 +39185,13 @@
             if (atBottom()) read(c.id);
           });
           els.composer = buildComposer(c);
+          els.convAv = avatar(c);
+          els.convVerified = h(
+            "span",
+            { class: "chat-verified", hidden: true },
+            icon("sprite-117"),
+            h("span", { text: "Verified" }),
+          );
           els.convCol.replaceChildren(
             h(
               "div",
@@ -38709,8 +39206,10 @@
                 },
                 icon("sprite-115"),
               ),
-              avatar(c),
+              els.convAv,
               els.convName,
+              els.convVerified,
+              menu(() => convMenu(c.id)),
             ),
             els.log,
             els.composer.el,
@@ -38939,12 +39438,12 @@
             hint,
             write,
             stop,
-            busy: false,
+            chain: Promise.resolve(),
             draftTimer: null,
           };
           const refresh = () => {
             const r = ChatText.check(ta.value);
-            send.disabled = me.busy || r.empty || r.tooLong;
+            send.disabled = r.empty || r.tooLong;
             count.hidden = r.chars < COUNT_FROM;
             count.textContent = `${r.chars.toLocaleString()} / ${ChatText.MAX_CHARS.toLocaleString()}`;
             count.toggleAttribute("data-over", r.tooLong);
@@ -38969,35 +39468,37 @@
             const id = c.id;
             me.draftTimer = setTimeout(() => E.setDraft(id, ta.value), 500);
           };
-          const go = async () => {
+          const go = () => {
             const r = ChatText.check(ta.value);
-            if (me.busy || r.empty || r.tooLong) return;
+            if (r.empty || r.tooLong) return;
             /* Cleared at once, so whatever is typed while it is sealed is
-               kept; given back only if it failed and nothing new was typed. */
+               kept; given back only if it failed and nothing new was typed.
+               Sends go one after another, so an Enter during one queues the
+               next in order rather than being lost. */
             const text = ta.value;
-            me.busy = true;
             ta.value = "";
             hint.textContent = "";
             clearTimeout(me.draftTimer);
             refresh();
-            try {
-              await E.send(c.id, text);
-              E.setDraft(c.id, ta.value);
-              sig = "";
-            } catch (e) {
-              const code = e && e.code;
-              if (!ta.value) ta.value = text;
-              hint.textContent =
-                code === "CHAT_PEER_UNAVAILABLE"
-                  ? "You can't send messages to this person right now."
-                  : code === "CHAT_LOCKED"
-                    ? "Unlock chat to send messages."
-                    : "Your message couldn't be sent. Try again.";
-            }
-            me.busy = false;
-            refresh();
+            me.chain = me.chain.then(async () => {
+              try {
+                await E.send(c.id, text);
+                E.setDraft(c.id, ta.value);
+                sig = "";
+              } catch (e) {
+                const code = e && e.code;
+                if (!ta.value) ta.value = text;
+                hint.textContent =
+                  code === "CHAT_PEER_UNAVAILABLE"
+                    ? "You can't send messages to this person right now."
+                    : code === "CHAT_LOCKED"
+                      ? "Unlock chat to send messages."
+                      : "Your message couldn't be sent. Try again.";
+                refresh();
+              }
+              later();
+            });
             if (shown) ta.focus({ preventScroll: true });
-            later();
           };
           ta.addEventListener("input", onInput);
           ta.addEventListener("compositionend", () => onInput());
@@ -39019,32 +39520,37 @@
           const comp = els.composer;
           const me = E.me;
           let text = null;
-          let action = null;
+          let actions = [];
           if (E.state === "locked" && E.unlocking) {
             text = "Opening chat...";
           } else if (E.state === "locked") {
             text = "Unlock chat to send messages.";
-            action = [
-              "Unlock",
-              () => {
-                closeConv();
-                const f = document.getElementById("chat-unlock-password");
-                if (f) f.focus();
-              },
+            actions = [
+              [
+                "Unlock",
+                () => {
+                  closeConv();
+                  const f = document.getElementById("chat-unlock-password");
+                  if (f) f.focus();
+                },
+              ],
             ];
           } else if (me && me.visible === false) {
             text = "You're hidden, so you can't send messages.";
-            action = ["Become visible", () => E.setVisibility(true)];
+            actions = [["Become visible", () => E.setVisibility(true)]];
           } else if (c.peer.state === "blocked") {
-            text = `You blocked ${label(c)}.`;
-            action = ["Unblock", () => E.unblock(c.peer_id)];
+            text = `You blocked ${named(c)}.`;
+            actions = [["Unblock", () => E.unblock(c.peer_id)]];
           } else if (c.peer.state !== "visible") {
             text = "You can't send messages to this person right now.";
           } else if (c.alarm) {
             text = `${label(c)}'s security key changed in a way that shouldn't happen. Compare safety codes before you continue.`;
-            action = ["Accept new key", () => E.acceptKey(c.id)];
+            actions = [
+              ["Compare", () => openSafety(c.id)],
+              ["Accept new key", () => E.acceptKey(c.id)],
+            ];
           }
-          const key = text ? text + (action ? action[0] : "") : "";
+          const key = text ? text + actions.map((a) => a[0]).join() : "";
           if (comp.stop.dataset.key === key) return;
           comp.stop.dataset.key = key;
           comp.write.hidden = !!text;
@@ -39052,23 +39558,745 @@
           comp.stop.replaceChildren();
           if (!text) return;
           comp.stop.append(h("span", { text }));
-          if (action) {
+          for (const [t, fn] of actions) {
             const b = h("button", {
               class: "btn-secondary chat-btn small",
               type: "button",
-              text: action[0],
+              text: t,
             });
-            b.addEventListener("click", async () => {
-              b.disabled = true;
-              try {
-                await action[1]();
-              } catch (e) {
-                showAppToast("That didn't work. Try again.", "error");
-              }
-              b.disabled = false;
-            });
+            b.addEventListener("click", () => busy(b, fn));
             comp.stop.append(b);
           }
+        }
+
+        /* ── the chat's menu: safety code, block, delete (17.2) ── */
+
+        function convMenu(id) {
+          const c = conv(id);
+          if (!c) return [];
+          return [
+            ["Safety code", () => openSafety(id)],
+            c.peer.state === "blocked"
+              ? ["Unblock", () => E.unblock(c.peer_id)]
+              : ["Block", () => E.block(c.peer_id)],
+            ["Delete chat", () => confirmDelete(c), "danger"],
+          ];
+        }
+
+        // A small menu under a button; items are drawn fresh at each open.
+        function menu(items) {
+          const btn = h(
+            "button",
+            {
+              class: "chat-icon-btn",
+              type: "button",
+              "aria-label": "Chat options",
+              "aria-haspopup": "menu",
+              "aria-expanded": "false",
+            },
+            icon("sprite-116"),
+          );
+          const wrap = h("div", { class: "chat-menu-wrap" }, btn);
+          let list = null;
+          const outside = (e) => {
+            if (!wrap.contains(e.target)) close();
+          };
+          function close(focus) {
+            if (!list) return;
+            list.remove();
+            list = null;
+            btn.setAttribute("aria-expanded", "false");
+            document.removeEventListener("pointerdown", outside, true);
+            if (focus) btn.focus({ preventScroll: true });
+          }
+          btn.addEventListener("click", () => {
+            if (list) return close();
+            list = h(
+              "div",
+              { class: "chat-menu", role: "menu" },
+              ...items().map(([text, fn, tone]) => {
+                const b = h("button", {
+                  class: "chat-menu-item",
+                  type: "button",
+                  role: "menuitem",
+                  tabindex: "-1",
+                  "data-tone": tone,
+                  text,
+                });
+                b.addEventListener("click", () => {
+                  close(true);
+                  Promise.resolve()
+                    .then(fn)
+                    .catch((e) => showAppToast(errText(e), "error"));
+                });
+                return b;
+              }),
+            );
+            list.addEventListener("keydown", (e) => {
+              const all = [...list.querySelectorAll("[role=menuitem]")];
+              const i = all.indexOf(document.activeElement);
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                close(true);
+              } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const d = e.key === "ArrowDown" ? 1 : all.length - 1;
+                all[(i + d) % all.length].focus();
+              } else if (e.key === "Tab") {
+                close();
+              }
+            });
+            wrap.append(list);
+            btn.setAttribute("aria-expanded", "true");
+            document.addEventListener("pointerdown", outside, true);
+            if (list.firstChild) list.firstChild.focus();
+          });
+          return wrap;
+        }
+
+        function confirmDelete(c) {
+          openConfirmModal(
+            "Delete this chat for both of you?",
+            `Every message goes, for you and for ${named(c)}, right now. This can't be undone.`,
+            async () => {
+              try {
+                await E.deleteConversation(c.id);
+                if (openId === c.id) closeConv();
+                showAppToast("Chat deleted for both of you.", "success");
+              } catch (e) {
+                showAppToast(errText(e), "error");
+              }
+            },
+            true,
+            "Delete for both",
+          );
+        }
+
+        /* ── the safety code sheet (12.6, 17.2) ── */
+
+        async function openSafety(id) {
+          const c = conv(id);
+          const modal = document.getElementById("chat-safety-modal");
+          const body = document.getElementById("chat-safety-body");
+          if (!c || !modal || !body) return;
+          safetyFor = id;
+          safety.ok = false;
+          safety.alarm = c.alarm;
+          safety.code = h(
+            "div",
+            { class: "chat-code", "aria-busy": "true" },
+            h("span", { class: "chat-note", text: "Working it out..." }),
+          );
+          safety.box = h("input", {
+            type: "checkbox",
+            id: "chat-safety-verified",
+            disabled: true,
+          });
+          safety.box.addEventListener("change", async () => {
+            const on = safety.box.checked;
+            safety.box.disabled = true;
+            try {
+              await E.setVerified(id, on);
+            } catch (e) {
+              showAppToast(errText(e), "error");
+            }
+            syncSafety();
+          });
+          safety.warn = h("div", { class: "chat-safety-alarm", hidden: true });
+          const me = E.me || {};
+          body.replaceChildren(
+            h(
+              "div",
+              { class: "chat-safety-names" },
+              h("span", { text: me.username ? "@" + me.username : "You" }),
+              h("span", { text: label(c) }),
+            ),
+            safety.code,
+            h("p", {
+              class: "modal-body-text",
+              text: `Compare these numbers with ${named(c)} in person or on a call. If they match, nobody is listening in.`,
+            }),
+            safety.warn,
+            h(
+              "div",
+              { class: "chat-switch-row" },
+              h("p", { text: "Mark as verified" }),
+              h(
+                "label",
+                { class: "switch" },
+                h("span", { class: "sr-chat", text: "Mark as verified" }),
+                safety.box,
+                h("span", { class: "slider-toggle" }),
+              ),
+            ),
+          );
+          modal.style.display = "flex";
+          let code = null;
+          try {
+            code = await E.safetyCode(id);
+          } catch (e) {}
+          if (safetyFor !== id) return;
+          safety.ok = !!code;
+          safety.code.removeAttribute("aria-busy");
+          safety.code.replaceChildren(
+            ...(code
+              ? code.split(" ").map((g) => h("span", { text: g }))
+              : [
+                  h("span", {
+                    class: "chat-note",
+                    text: "The code can't be shown right now. Try again when you're online.",
+                  }),
+                ]),
+          );
+          syncSafety();
+        }
+
+        function syncSafety() {
+          if (!safetyFor) return;
+          const c = conv(safetyFor);
+          if (!c) return closeSafety();
+          // A key that changes while it is open makes a different code.
+          if (c.alarm !== safety.alarm) return openSafety(c.id);
+          safety.box.checked = c.verified;
+          safety.box.disabled = !safety.ok || c.alarm;
+          safety.warn.hidden = !c.alarm;
+          if (c.alarm && !safety.warn.firstChild) {
+            const b = h("button", {
+              class: "btn-warning-outline chat-btn small",
+              type: "button",
+              text: "Accept new key",
+            });
+            b.addEventListener("click", () => busy(b, () => E.acceptKey(c.id)));
+            safety.warn.append(
+              h("p", {
+                text: `${label(c)}'s security key changed in a way that shouldn't happen.`,
+              }),
+              b,
+            );
+          }
+        }
+
+        function closeSafety() {
+          if (!safetyFor) return;
+          safetyFor = null;
+          const modal = document.getElementById("chat-safety-modal");
+          if (modal) modal.style.display = "none";
+        }
+
+        /* ── People and Chat settings: the right side when no chat is open ── */
+
+        function openPane(name) {
+          if (openId) closeConv(true);
+          pane = name;
+          showRight();
+          tellEngine();
+          draw();
+          const f =
+            els.convCol && els.convCol.querySelector("[data-autofocus]");
+          if (f && shown) f.focus({ preventScroll: true });
+        }
+
+        function closePane() {
+          const was = pane;
+          pane = null;
+          showRight();
+          draw();
+          const b =
+            was &&
+            els.listCol &&
+            els.listCol.querySelector(`[data-pane="${was}"]`);
+          if (b) b.focus({ preventScroll: true });
+        }
+
+        function paneHead(title) {
+          return h(
+            "div",
+            { class: "chat-head" },
+            h(
+              "button",
+              {
+                class: "chat-icon-btn chat-back",
+                type: "button",
+                "aria-label": "Back to chats",
+                onclick: closePane,
+              },
+              icon("sprite-115"),
+            ),
+            h("h3", { text: title }),
+            h(
+              "button",
+              {
+                class: "chat-icon-btn chat-pane-close",
+                type: "button",
+                "aria-label": "Close",
+                onclick: closePane,
+              },
+              icon("sprite-004"),
+            ),
+          );
+        }
+
+        // People (17.2): visible users by name, 30 at a time.
+        function drawPeople() {
+          const me = E.me;
+          const hidden = !!me && me.visible === false;
+          const key = hidden ? "people:hidden" : "people";
+          if (els.convFor === key) return;
+          els.convFor = key;
+          els.log = null;
+          people = null;
+          if (hidden) {
+            const b = h("button", {
+              class: "btn-info-outline chat-btn",
+              type: "button",
+              text: "Become visible",
+              "data-autofocus": true,
+            });
+            b.addEventListener("click", () =>
+              busy(b, () => E.setVisibility(true)),
+            );
+            els.convCol.replaceChildren(
+              paneHead("People"),
+              h(
+                "div",
+                { class: "chat-center" },
+                h(
+                  "div",
+                  { class: "chat-card" },
+                  h("p", {
+                    text: "You're hidden, so you can't browse people. Become visible to find others.",
+                  }),
+                  b,
+                ),
+              ),
+            );
+            return;
+          }
+          const p = (people = {
+            input: h("input", {
+              class: "input-standard",
+              type: "search",
+              id: "chat-people-search",
+              placeholder: "Search usernames",
+              "aria-label": "Search usernames",
+              autocomplete: "off",
+              autocapitalize: "none",
+              spellcheck: "false",
+              maxlength: "40",
+              "data-autofocus": true,
+            }),
+            list: h("ul", {
+              class: "chat-list chat-people",
+              "aria-label": "People",
+            }),
+            status: h("p", { class: "chat-note", role: "status" }),
+            more: h("button", {
+              class: "btn-secondary chat-btn small chat-more",
+              type: "button",
+              text: "Load more",
+              hidden: true,
+            }),
+            seq: 0,
+            q: "",
+            after: null,
+            timer: null,
+          });
+          p.input.addEventListener("input", () => {
+            clearTimeout(p.timer);
+            p.timer = setTimeout(() => search(p, true), 300);
+          });
+          p.input.addEventListener("keydown", (e) => {
+            if (e.key !== "Enter" || e.isComposing) return;
+            clearTimeout(p.timer);
+            search(p, true);
+          });
+          p.more.addEventListener("click", () => search(p, false));
+          els.convCol.replaceChildren(
+            paneHead("People"),
+            h("div", { class: "chat-search" }, p.input),
+            p.status,
+            p.list,
+            p.more,
+          );
+          search(p, true);
+        }
+
+        async function search(p, fresh) {
+          if (fresh) {
+            p.q = normal(p.input.value);
+            p.after = null;
+          }
+          const seq = ++p.seq;
+          p.more.hidden = true;
+          if (!/^[a-z0-9_]*$/.test(p.q)) {
+            p.list.replaceChildren();
+            p.status.textContent =
+              "Usernames have only letters, numbers and _.";
+            return;
+          }
+          let r;
+          p.list.setAttribute("aria-busy", "true");
+          try {
+            r = await E.directory(p.q, p.after);
+          } catch (e) {
+            if (seq !== p.seq) return;
+            p.list.removeAttribute("aria-busy");
+            // Hidden on another device: the profile says so after this.
+            if (e && e.code === "CHAT_SENDER_HIDDEN")
+              E.refresh().catch(() => {});
+            p.status.textContent = errText(e);
+            p.more.hidden = !p.after;
+            return;
+          }
+          if (seq !== p.seq || people !== p) return;
+          p.list.removeAttribute("aria-busy");
+          const users = (r && r.users) || [];
+          if (fresh) p.list.replaceChildren();
+          p.list.append(...users.map(personRow));
+          if (users.length) p.after = users[users.length - 1].username;
+          p.more.hidden = !(r && r.more);
+          p.status.textContent = p.list.childElementCount
+            ? ""
+            : p.q
+              ? `No usernames start with "${p.q}".`
+              : "Nobody else is visible right now.";
+        }
+
+        function personRow(u) {
+          const name = "@" + u.username;
+          const mine = E.conversations().find(
+            (c) => c.peer_id === u.user_id && !c.deleted,
+          );
+          const has = !!(mine || u.conversation_id);
+          const btn = h("button", {
+            class: "btn-secondary chat-btn small",
+            type: "button",
+            text: has ? "Open chat" : "Message",
+            "aria-label": `${has ? "Open chat with" : "Message"} ${name}`,
+          });
+          btn.addEventListener("click", async () => {
+            if (mine) return openConv(mine.id);
+            btn.disabled = true;
+            try {
+              openConv(await E.openDirect(u.user_id));
+            } catch (e) {
+              const c = e && e.code;
+              showAppToast(
+                c === "CHAT_RATE_LIMITED" || c === "CHAT_NETWORK"
+                  ? errText(e)
+                  : "You can't message this person right now.",
+                "error",
+              );
+            }
+            btn.disabled = false;
+          });
+          return h(
+            "li",
+            { class: "chat-person" },
+            avatar({ peer: { username: u.username } }),
+            h("span", { class: "chat-name mono", text: name }),
+            btn,
+          );
+        }
+
+        // Chat settings (17.2): name, visibility, toasts, blocks, leaving.
+        function drawSettings() {
+          if (els.convFor !== "settings" || !els.set) buildSettings();
+          const s = els.set;
+          const me = E.me || {};
+          s.name.textContent = me.username ? "@" + me.username : "";
+          const next = renameAt(me);
+          s.change.disabled = !!next;
+          s.cool.hidden = !next;
+          s.cool.textContent = next
+            ? `You can change it again on ${longDate(next)}.`
+            : "";
+          if (!s.vis.disabled) {
+            s.vis.checked = me.visible !== false;
+            s.visText.textContent = s.vis.checked ? VISIBLE_TEXT : HIDDEN_TEXT;
+          }
+        }
+
+        // The end of the rename cooldown (14) on this device's clock, or 0.
+        function renameAt(me) {
+          const days = Number((E.limits || {}).username_cooldown_days) || 7;
+          const at = Number(me && me.username_changed_ms) || 0;
+          const next = at > 0 ? at + days * 86400000 : 0;
+          const skew = E.serverNow() - Date.now();
+          return next > E.serverNow() ? next - skew : 0;
+        }
+
+        function buildSettings() {
+          els.convFor = "settings";
+          els.log = null;
+          const s = (els.set = {});
+          s.name = h("span", { class: "chat-name mono" });
+          s.change = h("button", {
+            class: "btn-secondary chat-btn small",
+            type: "button",
+            id: "chat-rename-btn",
+            text: "Change",
+            "data-autofocus": true,
+            onclick: () => rename(true),
+          });
+          s.row = h("div", { class: "chat-set-row" }, s.name, s.change);
+          s.cool = h("p", { class: "chat-note" });
+          s.edit = h("div", { class: "chat-rename", hidden: true });
+          s.vis = h("input", {
+            type: "checkbox",
+            id: "chat-set-visible",
+            "aria-describedby": "chat-set-vis",
+          });
+          s.visText = h("p", { id: "chat-set-vis" });
+          s.vis.addEventListener("change", async () => {
+            const want = s.vis.checked;
+            s.visText.textContent = want ? VISIBLE_TEXT : HIDDEN_TEXT;
+            s.vis.disabled = true;
+            try {
+              await E.setVisibility(want);
+            } catch (e) {
+              showAppToast(errText(e), "error");
+            }
+            s.vis.disabled = false;
+            later();
+          });
+          const toasts = h("input", {
+            type: "checkbox",
+            id: "chat-set-toasts",
+          });
+          toasts.checked = toastsOn();
+          toasts.addEventListener("change", () => {
+            try {
+              if (toasts.checked) localStorage.removeItem(TOASTS_KEY);
+              else localStorage.setItem(TOASTS_KEY, "off");
+            } catch (e) {}
+          });
+          s.blocked = h("ul", {
+            class: "chat-blocked",
+            "aria-label": "Blocked people",
+          });
+          const sw = (box, text, name) =>
+            h(
+              "div",
+              { class: "chat-switch-row" },
+              text,
+              h(
+                "label",
+                { class: "switch" },
+                h("span", { class: "sr-chat", text: name }),
+                box,
+                h("span", { class: "slider-toggle" }),
+              ),
+            );
+          const part = (title, ...kids) =>
+            h(
+              "section",
+              { class: "chat-set-part" },
+              title ? h("h4", { text: title }) : null,
+              ...kids,
+            );
+          els.convCol.replaceChildren(
+            paneHead("Chat settings"),
+            h(
+              "div",
+              { class: "chat-settings" },
+              part("Username", s.row, s.cool, s.edit),
+              part("Who can find you", sw(s.vis, s.visText, "Visible")),
+              part(
+                "Notices",
+                sw(
+                  toasts,
+                  h("p", { text: "Show a notice when a message arrives" }),
+                  "Show a notice when a message arrives",
+                ),
+              ),
+              part("Blocked people", s.blocked),
+              part(
+                null,
+                h("button", {
+                  class: "btn-danger-outline chat-btn",
+                  type: "button",
+                  id: "chat-leave-btn",
+                  text: "Leave chat",
+                  onclick: confirmLeave,
+                }),
+              ),
+            ),
+          );
+          loadBlocked(s);
+        }
+
+        function rename(on) {
+          const s = els.set;
+          if (!s) return;
+          s.edit.replaceChildren();
+          s.edit.hidden = !on;
+          s.row.hidden = on;
+          if (!on) return s.change.focus({ preventScroll: true });
+          const input = h("input", {
+            class: "input-standard",
+            type: "text",
+            id: "chat-rename-input",
+            autocomplete: "off",
+            autocapitalize: "none",
+            spellcheck: "false",
+            maxlength: "40",
+            "aria-label": "New username",
+            "aria-describedby": "chat-rename-note",
+          });
+          const note = h("p", {
+            class: "chat-note",
+            id: "chat-rename-note",
+            role: "status",
+            "aria-live": "polite",
+          });
+          const save = h("button", {
+            class: "btn-info-outline chat-btn small",
+            type: "button",
+            text: "Save",
+            disabled: true,
+          });
+          let seq = 0;
+          let timer = null;
+          const set = (k, text, tone, ok) => {
+            const n = NAME_NOTES[k];
+            note.textContent = n ? n[0] : text || "";
+            note.dataset.tone = n ? n[1] : tone || "";
+            save.disabled = !(ok || k === "available" || k === "unknown");
+          };
+          input.value = (E.me && E.me.username) || "";
+          set("yours");
+          input.addEventListener("input", () => {
+            const n = normal(input.value);
+            const my = ++seq;
+            clearTimeout(timer);
+            if (!n) return set(null, "");
+            if (!nameOk(n)) return set("invalid");
+            if (E.me && n === E.me.username) return set("yours");
+            set("checking");
+            timer = setTimeout(async () => {
+              let r;
+              try {
+                r = await E.checkUsername(n);
+              } catch (e) {
+                r = "unknown";
+              }
+              if (my === seq) set(NAME_NOTES[r] ? r : "unknown");
+            }, 400);
+          });
+          const go = async () => {
+            if (save.disabled) return;
+            const n = normal(input.value);
+            save.disabled = true;
+            clearTimeout(timer);
+            seq++;
+            try {
+              await E.setUsername(n);
+              rename(false);
+              showAppToast(`Your username is now @${n}.`, "success");
+              return;
+            } catch (e) {
+              const c = e && e.code;
+              if (c === "CHAT_USERNAME_TAKEN") set("taken");
+              else if (c === "CHAT_USERNAME_RESERVED") set("reserved");
+              else if (c === "CHAT_USERNAME_INVALID") set("invalid");
+              else if (c === "CHAT_USERNAME_COOLDOWN") {
+                const at = Number(e.detail) - (E.serverNow() - Date.now());
+                set(
+                  null,
+                  `You can change your username again on ${longDate(at)}.`,
+                  "bad",
+                );
+              } else set(null, errText(e), "bad", true);
+            }
+          };
+          save.addEventListener("click", go);
+          input.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.isComposing) go();
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              rename(false);
+            }
+          });
+          s.edit.append(
+            h("label", { class: "chat-at" }, input),
+            note,
+            h(
+              "div",
+              { class: "chat-actions" },
+              h("button", {
+                class: "btn-secondary chat-btn small",
+                type: "button",
+                text: "Cancel",
+                onclick: () => rename(false),
+              }),
+              save,
+            ),
+          );
+          input.focus();
+          input.select();
+        }
+
+        async function loadBlocked(s) {
+          const note = (text) => h("li", { class: "chat-note", text });
+          s.blocked.replaceChildren(note("Loading..."));
+          let list;
+          try {
+            list = await E.blocks();
+          } catch (e) {
+            if (els.set === s) s.blocked.replaceChildren(note(errText(e)));
+            return;
+          }
+          if (els.set !== s) return;
+          if (!Array.isArray(list) || !list.length) {
+            s.blocked.replaceChildren(note("You haven't blocked anyone."));
+            return;
+          }
+          s.blocked.replaceChildren(
+            ...list.map((b) => {
+              const name = b.username ? "@" + b.username : "Hidden user";
+              const btn = h("button", {
+                class: "btn-secondary chat-btn small",
+                type: "button",
+                text: "Unblock",
+                "aria-label": "Unblock " + name,
+              });
+              btn.addEventListener("click", () =>
+                busy(btn, async () => {
+                  await E.unblock(b.user_id);
+                  if (els.set === s) loadBlocked(s);
+                }),
+              );
+              return h(
+                "li",
+                null,
+                avatar({ peer: { username: b.username } }),
+                h("span", {
+                  class: "chat-name" + (b.username ? " mono" : ""),
+                  text: name,
+                }),
+                btn,
+              );
+            }),
+          );
+        }
+
+        function confirmLeave() {
+          openConfirmModal(
+            "Leave chat?",
+            "Your username, your chat key and every conversation you're in are deleted, for you and for everyone you talked to. This can't be undone.",
+            async () => {
+              try {
+                await E.leave();
+                showAppToast("You left chat.", "info");
+              } catch (e) {
+                showAppToast(errText(e), "error");
+              }
+            },
+            true,
+            "Leave chat",
+          );
         }
 
         /* ── wiring ── */
@@ -39096,6 +40324,8 @@
           },
           open,
           openConversation: openConv,
+          openSettings,
+          closeSafety,
           tabChanged,
         };
       })();
@@ -52881,6 +54111,7 @@
         "zone-notice-modal",
         "timeline-modal",
         "fix-modal",
+        "chat-safety-modal",
       ]);
 
       function isModalVisible(el) {
@@ -53215,6 +54446,7 @@
         "zone-notice-modal": () => dismissZoneNotice(),
         "timeline-modal": () => closeTimelineModal(),
         "fix-modal": () => closeTimelineFix(),
+        "chat-safety-modal": () => ChatUI.closeSafety(),
       });
 
       /* Dismisses only the dialog on top, so Escape inside a nested dialog does
