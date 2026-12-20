@@ -14092,6 +14092,7 @@
       }
 
       .chat-tab-badge,
+      .chat-head-badge,
       .chat-unread {
         display: inline-flex;
         align-items: center;
@@ -14899,6 +14900,101 @@
 
       .chat-safety-alarm p {
         margin: 0;
+      }
+
+      /* Phones and tablets (17.1, 17.4): the header's chat button, in the
+         counter's place, and the pane it opens. Both live only in the phone
+         shell; a desktop keeps its tab and its counter. */
+      .chat-head-btn,
+      .chat-head-badge[hidden],
+      .chat-layer,
+      .chat-layer-head,
+      .chat-close {
+        display: none;
+      }
+
+      @media (max-width: 1149px) {
+        body.m-shell .chat-head-btn:not([hidden]) {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 5px;
+          box-sizing: border-box;
+          height: 32px;
+          min-width: 40px;
+          padding: 0 9px;
+          border: 0;
+          border-radius: var(--radius-pill);
+          background: color-mix(in srgb, currentColor 10%, transparent);
+          color: var(--text-main);
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+        }
+
+        .chat-head-btn svg {
+          width: 18px;
+          height: 18px;
+          flex-shrink: 0;
+        }
+
+        /* The counter gives way to the button (16.10, Header). */
+        .m-status-tail:has(> .chat-head-btn:not([hidden])) #last-seen {
+          display: none !important;
+        }
+
+        body.m-shell .chat-layer:not([hidden]) {
+          display: flex;
+          flex-direction: column;
+          position: fixed;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: var(--m-kb-inset, 0px);
+          /* Over the tab bar, under the sheet and every dialog. */
+          z-index: calc(var(--z-overlay) - 3);
+          box-sizing: border-box;
+          padding: calc(var(--m-safe-top) + 10px)
+            calc(var(--m-safe-right) + 12px)
+            max(8px, calc(var(--m-safe-bottom) + 8px - var(--m-kb-inset, 0px)))
+            calc(var(--m-safe-left) + 12px);
+          background: var(--surface-under);
+          transform: translateX(100%);
+          visibility: hidden;
+          transition:
+            transform var(--motion-exit) var(--ease-sheet),
+            visibility 0s linear var(--motion-exit);
+        }
+
+        body.m-shell .chat-layer.is-open {
+          transform: none;
+          visibility: visible;
+          transition: transform var(--motion-slow) var(--ease-sheet);
+        }
+
+        .chat-layer > .chat-tab {
+          display: flex !important;
+          flex: 1;
+          height: auto !important;
+          min-height: 0;
+          animation: none;
+        }
+
+        .chat-layer .chat-close {
+          display: inline-flex;
+        }
+
+        .chat-layer .chat-layer-head {
+          display: flex;
+        }
+
+        .chat-layer .chat-icon-btn {
+          width: 40px;
+          height: 40px;
+        }
+
+        .chat-layer .chat-head {
+          gap: 6px;
+        }
       }
 
       :root[data-theme="theme-eink"] .chat-bubble {
@@ -18865,6 +18961,30 @@
             </div>
 
             <div class="m-status-tail">
+              <!-- Phones and tablets: takes the counter's place while chat
+                   is available (§17.1). ChatUI sets the label and badge. -->
+              <button
+                type="button"
+                id="chat-head-btn"
+                class="chat-head-btn"
+                aria-label="Chat"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                hidden
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <g data-sprite="sprite-111"></g>
+                </svg>
+                <span class="chat-head-badge" aria-hidden="true" hidden></span>
+              </button>
               <div id="last-seen" class="last-seen-status">Active</div>
               <div
                 id="storage-status-warn"
@@ -22628,6 +22748,18 @@
         <div class="m-sheet-slot" data-slot="tools" data-label="Tools"></div>
       </div>
     </section>
+
+    <!-- The phone shell's chat pane (§17.4): a layer above the tab panes,
+         so their lens transitions are untouched. ChatUI moves #tab-chat in
+         here while the shell is mounted. -->
+    <section
+      id="chat-layer"
+      class="chat-layer"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Chat"
+      hidden
+    ></section>
 
     <script>
       // ========================================================================= UTILITY
@@ -38207,6 +38339,20 @@
         const root = document.getElementById("tab-chat");
         const tabBtn = document.querySelector('.tab-btn[data-target="chat"]');
         const tabBadge = tabBtn && tabBtn.querySelector(".chat-tab-badge");
+        // The phone shell's header button and pane (17.1, 17.4).
+        const headBtn = document.getElementById("chat-head-btn");
+        const headBadge = headBtn && headBtn.querySelector(".chat-head-badge");
+        const layer = document.getElementById("chat-layer");
+        const home = root && {
+          parent: root.parentNode,
+          next: root.nextSibling,
+        };
+        let phone = false; // the shell is mounted and holds the chat in layer
+        let layerOpen = false;
+        let layerTimer = 0;
+        let pushed = false; // our history entry is the current one
+        let backing = false; // a history.back() of ours is on its way
+        let escModal = false;
         let available = false;
         let shown = false;
         let drawn = null; // "intro" | "setup" | "split"
@@ -38351,10 +38497,12 @@
           if (ok !== available) {
             available = ok;
             if (tabBtn) tabBtn.hidden = !ok;
+            if (headBtn) headBtn.hidden = !ok;
           }
           if (!ok && shown) {
             const off = s === "disabled" && E.why === "off";
-            switchTab("insights");
+            if (phone) closeLayer();
+            else switchTab("insights");
             if (off) showAppToast("Chat is turned off right now.", "info");
           }
           if (!ok) {
@@ -38371,19 +38519,25 @@
             (t, c) => t + (c.deleted ? 0 : c.unread || 0),
             0,
           );
-          if (tabBadge) {
-            tabBadge.hidden = !n;
-            tabBadge.textContent = n > 9 ? "9+" : String(n);
-            tabBadge.setAttribute("aria-hidden", "true");
+          for (const badge of [tabBadge, headBadge]) {
+            if (!badge) continue;
+            badge.hidden = !n;
+            badge.textContent = n > 9 ? "9+" : String(n);
+            badge.setAttribute("aria-hidden", "true");
           }
-          if (tabBtn) {
-            tabBtn.setAttribute("aria-label", n ? `Chat, ${n} unread` : "Chat");
+          for (const btn of [tabBtn, headBtn]) {
+            if (btn)
+              btn.setAttribute("aria-label", n ? `Chat, ${n} unread` : "Chat");
           }
         }
 
         function tabChanged(target) {
+          if (!phone) setShown(target === "chat");
+        }
+
+        function setShown(on) {
           const was = shown;
-          shown = target === "chat";
+          shown = on;
           if (shown && !was) {
             drawn = null;
             draw();
@@ -38397,18 +38551,144 @@
 
         function open() {
           if (!available) return;
-          if (window.MobileShell && MobileShell.active) return;
-          switchTab("chat");
+          if (phone) openLayer();
+          else switchTab("chat");
         }
 
         // From the sync panel (17.2).
         function openSettings() {
-          if (!available || (window.MobileShell && MobileShell.active)) return;
+          if (!available) return;
           const pop = document.getElementById("sync-config-popup");
           if (pop && pop.classList.contains("show")) toggleSyncPopup();
-          switchTab("chat");
+          open();
           if (E.state === "ready" || E.state === "locked") openPane("settings");
         }
+
+        /* ── the phone shell's pane (17.1, 17.4) ──
+           MobileShell calls shellChanged on mount and unmount. While it is
+           up, the chat lives in its own layer above the tab panes; the back
+           button, Escape and the system back gesture close it. */
+        function shellChanged(on) {
+          if (!layer || !root || on === phone) return;
+          const was = on ? shown : layerOpen;
+          closeLayer(true);
+          phone = on;
+          drawn = null;
+          if (on) {
+            shown = false;
+            layer.append(root);
+            if (was) openLayer();
+          } else {
+            home.parent.insertBefore(root, home.next);
+            if (was) switchTab("chat");
+          }
+          syncTab();
+        }
+
+        function inert(on) {
+          for (const id of ["main-dashboard", "m-tabbar"]) {
+            const el = document.getElementById(id);
+            if (el) el.inert = on;
+          }
+        }
+
+        function openLayer() {
+          if (!phone || !available || layerOpen) return;
+          layerOpen = true;
+          clearTimeout(layerTimer);
+          if (document.body.classList.contains("m-sheet-open")) {
+            MobileShell.closeSheet();
+          }
+          layer.hidden = false;
+          void layer.offsetWidth; // so the slide starts off screen
+          layer.classList.add("is-open");
+          headBtn.setAttribute("aria-expanded", "true");
+          inert(true);
+          try {
+            history.pushState({ nodriftChat: true }, "");
+            pushed = true;
+          } catch (e) {
+            /* no history (sandboxed frame): back and Escape still close */
+          }
+          setShown(true);
+          if (!layer.contains(document.activeElement)) {
+            const c = root.querySelector(".chat-close");
+            if (c) c.focus({ preventScroll: true });
+          }
+        }
+
+        function closeLayer(quiet) {
+          if (!layerOpen) return;
+          layerOpen = false;
+          layer.classList.remove("is-open");
+          headBtn.setAttribute("aria-expanded", "false");
+          inert(false);
+          if (pushed) {
+            pushed = false;
+            backing = true;
+            history.back();
+          }
+          clearTimeout(layerTimer);
+          if (quiet) layer.hidden = true;
+          else
+            layerTimer = setTimeout(() => {
+              if (!layerOpen) layer.hidden = true;
+            }, 260);
+          setShown(false);
+          if (!quiet && !headBtn.hidden) headBtn.focus({ preventScroll: true });
+        }
+
+        function closeButton() {
+          return h(
+            "button",
+            {
+              class: "chat-icon-btn chat-close",
+              type: "button",
+              "aria-label": "Close chat",
+              onclick: () => closeLayer(),
+            },
+            icon("sprite-115"),
+          );
+        }
+
+        if (headBtn) headBtn.addEventListener("click", open);
+
+        // The system back gesture: one level, the open chat first.
+        window.addEventListener("popstate", () => {
+          if (backing) {
+            backing = false;
+            return;
+          }
+          if (!layerOpen) return;
+          pushed = false;
+          if ((openId || pane) && root.clientWidth < 900) {
+            if (openId) closeConv();
+            else closePane();
+            history.pushState({ nodriftChat: true }, "");
+            pushed = true;
+            return;
+          }
+          closeLayer();
+        });
+
+        /* Escape closes the pane unless it is closing something on top of
+           it: a dialog (seen before its own handler closes it), a menu or
+           the rename field (they stop the event). */
+        window.addEventListener(
+          "keydown",
+          (e) => {
+            if (e.key === "Escape") {
+              escModal =
+                typeof getVisibleModal === "function" && !!getVisibleModal();
+            }
+          },
+          true,
+        );
+        document.addEventListener("keydown", (e) => {
+          if (e.key !== "Escape" || !layerOpen || escModal) return;
+          if (e.defaultPrevented || e.isComposing) return;
+          closeLayer();
+        });
 
         /* A toast when a message arrives in a chat that is not open (D10):
            the name at most, never the text, and only for what came in the
@@ -38481,6 +38761,16 @@
             }
             for (const k of Object.keys(els)) delete els[k];
             root.replaceChildren();
+            if (view !== "split") {
+              root.append(
+                h(
+                  "div",
+                  { class: "chat-head chat-layer-head" },
+                  closeButton(),
+                  h("h3", { text: "Chat" }),
+                ),
+              );
+            }
             if (view === "intro") drawIntro();
             else if (view === "setup") drawSetup();
             else buildSplit();
@@ -38829,6 +39119,7 @@
             h(
               "div",
               { class: "chat-head" },
+              closeButton(),
               h("h3", { text: "Chats" }),
               els.me,
               paneBtn("people", "People", "sprite-118"),
@@ -40322,11 +40613,16 @@
           get current() {
             return openId;
           },
+          // The header button stands in for the idle counter (16.10).
+          get inHeader() {
+            return phone && available;
+          },
           open,
           openConversation: openConv,
           openSettings,
           closeSafety,
           tabChanged,
+          shellChanged,
         };
       })();
       window.ChatUI = ChatUI;
@@ -54963,8 +55259,8 @@
 
         /* The counter only means "the idle lock is counting". Phones and
            tablets have none, so the stylesheet hides it there and this
-           leaves it alone. */
-        if (isTouchDevice()) return;
+           leaves it alone. Nor while the chat button has its place. */
+        if (isTouchDevice() || (window.ChatUI && ChatUI.inHeader)) return;
 
         const secondsIdle = Math.floor((Date.now() - lastActivity) / 1000);
         let newText, newClass;
@@ -63794,6 +64090,8 @@
           if (state.pane !== "timer" && typeof switchTab === "function") {
             switchTab(state.pane);
           }
+          // Chat moves into its own layer while the shell is up (17.4).
+          if (window.ChatUI) ChatUI.shellChanged(true);
           if (typeof remeasureVirtualScrollers === "function") {
             requestAnimationFrame(remeasureVirtualScrollers);
           }
@@ -63815,6 +64113,7 @@
           if (state.pane !== "timer" && typeof switchTab === "function") {
             switchTab(state.pane);
           }
+          if (window.ChatUI) ChatUI.shellChanged(false);
           if (typeof remeasureVirtualScrollers === "function") {
             requestAnimationFrame(remeasureVirtualScrollers);
           }
