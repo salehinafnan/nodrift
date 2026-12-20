@@ -14066,6 +14066,626 @@
           transition: none !important;
         }
       }
+
+      /* =========================================================================
+          CHAT (§17)
+          The fourth tab. Two columns once the tab itself is 900 px wide,
+          one column (list, or the open conversation with a back button)
+          below that, which is the inspector's usual width. Mine and theirs
+          differ by side first and colour second, so E-Ink keeps them apart
+          with alignment and a border alone.
+          ========================================================================= */
+      .tab-btn[hidden],
+      .chat-tab-badge[hidden],
+      .chat-tab [hidden] {
+        display: none !important;
+      }
+
+      .tab-nav:has(> .tab-btn[data-target="chat"]:not([hidden])) {
+        --seg-count: 4;
+      }
+
+      .tab-nav:has(> .tab-btn:nth-child(4).active) {
+        --seg-index: 3;
+      }
+
+      .chat-tab-badge,
+      .chat-unread {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        box-sizing: border-box;
+        border-radius: var(--radius-pill);
+        background: var(--accent-blue);
+        color: var(--on-accent);
+        font-size: 0.6875rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .chat-tab-badge {
+        margin-left: 6px;
+      }
+
+      .chat-tab {
+        container-type: inline-size;
+        overflow: hidden !important;
+        gap: 8px;
+        font-size: var(--text-sm);
+        color: var(--text-main);
+      }
+
+      .chat-banner {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        border: var(--hairline);
+        border-radius: var(--radius-md);
+        background: var(--surface-1);
+        color: var(--text-main);
+        font-size: var(--text-xs);
+        line-height: 1.4;
+      }
+
+      .chat-banner > span {
+        flex: 1;
+      }
+
+      .chat-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: var(--field-height);
+        padding: 0 var(--space-4);
+        border-radius: var(--radius-md);
+        font-family: var(--font-sans);
+        font-size: var(--text-sm);
+        font-weight: 600;
+        letter-spacing: var(--tracking-tight);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .chat-btn.small {
+        height: 30px;
+        padding: 0 10px;
+        font-size: var(--text-xs);
+      }
+
+      .chat-btn:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+
+      .chat-link {
+        align-self: center;
+        padding: 4px;
+        border: 0;
+        background: none;
+        color: var(--text-muted);
+        font: inherit;
+        font-size: var(--text-xs);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        cursor: pointer;
+      }
+
+      .chat-link:hover {
+        color: var(--text-main);
+      }
+
+      /* Onboarding and the unlock prompt. */
+      .chat-center {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        padding: 12px 4px;
+      }
+
+      .chat-card {
+        margin: auto;
+        width: 100%;
+        max-width: 380px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 20px;
+        background: var(--surface-1);
+        border: var(--hairline);
+        border-radius: var(--radius-xl);
+      }
+
+      .chat-card.inline {
+        margin: 0 0 8px;
+        max-width: none;
+        padding: 14px;
+      }
+
+      .chat-card h3 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 600;
+        letter-spacing: var(--tracking-tight);
+      }
+
+      .chat-card p {
+        margin: 0;
+        color: var(--text-muted);
+        line-height: 1.5;
+      }
+
+      .chat-card .chat-icon {
+        width: 40px;
+        height: 40px;
+        color: var(--text-muted);
+      }
+
+      .chat-step {
+        color: var(--text-muted);
+        font-size: var(--text-xs);
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .chat-actions {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+      }
+
+      .chat-actions .chat-btn {
+        flex: 1;
+      }
+
+      .chat-at {
+        position: relative;
+      }
+
+      .chat-at::before {
+        content: "@";
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--text-muted);
+        font-family: var(--font-mono);
+        pointer-events: none;
+      }
+
+      .chat-at input {
+        padding-left: 28px;
+        font-family: var(--font-mono);
+      }
+
+      .chat-note {
+        min-height: 1.4em;
+        margin: -4px 0 0;
+        color: var(--text-muted);
+        font-size: var(--text-xs);
+      }
+
+      .chat-note[data-tone="ok"] {
+        color: var(--accent-work);
+      }
+
+      .chat-note[data-tone="bad"] {
+        color: var(--accent-break);
+      }
+
+      .chat-switch-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+      }
+
+      .chat-switch-row p {
+        flex: 1;
+      }
+
+      /* The list and the conversation. */
+      .chat-split {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+      }
+
+      .chat-col {
+        min-height: 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .chat-split[data-open] > .chat-list-col,
+      .chat-split:not([data-open]) > .chat-conv-col {
+        display: none;
+      }
+
+      @container (min-width: 900px) {
+        .chat-split {
+          grid-template-columns: 320px minmax(0, 1fr);
+        }
+
+        .chat-split > .chat-col {
+          display: flex !important;
+        }
+
+        .chat-back {
+          display: none !important;
+        }
+
+        .chat-conv-col {
+          border-left: var(--hairline);
+          padding-left: 10px;
+        }
+      }
+
+      .chat-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 40px;
+        padding: 0 4px 8px;
+        border-bottom: var(--hairline);
+      }
+
+      .chat-head h3 {
+        margin: 0;
+        font-size: var(--text-base);
+        font-weight: 600;
+      }
+
+      .chat-me {
+        margin-left: auto;
+        color: var(--text-muted);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .chat-list {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        margin: 0;
+        padding: 6px 0;
+        list-style: none;
+      }
+
+      .chat-row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 8px;
+        border: 0;
+        border-radius: var(--radius-md);
+        background: transparent;
+        color: var(--text-main);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .chat-row:hover {
+        background: var(--surface-1);
+      }
+
+      .chat-row[aria-current="true"] {
+        background: var(--surface-1-selected);
+      }
+
+      .chat-row-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .chat-row-top {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+
+      .chat-name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 600;
+      }
+
+      .chat-name.mono {
+        font-family: var(--font-mono);
+        font-weight: 500;
+      }
+
+      .chat-when,
+      .chat-sub {
+        color: var(--text-muted);
+        font-size: var(--text-xs);
+        white-space: nowrap;
+      }
+
+      .chat-sub {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .chat-avatar {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--surface-3);
+        border: var(--hairline);
+        color: var(--text-main);
+        font-family: var(--font-mono);
+        font-size: var(--text-sm);
+        font-weight: 600;
+        text-transform: uppercase;
+      }
+
+      .chat-avatar svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      .chat-empty {
+        margin: auto;
+        padding: 24px;
+        color: var(--text-muted);
+        text-align: center;
+        line-height: 1.5;
+      }
+
+      .chat-icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        border: 0;
+        border-radius: var(--radius-md);
+        background: transparent;
+        color: var(--text-muted);
+        cursor: pointer;
+      }
+
+      .chat-icon-btn:hover {
+        background: var(--surface-1);
+        color: var(--text-main);
+      }
+
+      .chat-icon-btn svg,
+      .chat-send svg {
+        width: 18px;
+        height: 18px;
+      }
+
+      .chat-log {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 10px 4px;
+        overflow-anchor: none;
+      }
+
+      .chat-sys,
+      .chat-day {
+        align-self: center;
+        max-width: 90%;
+        margin: 8px 0;
+        color: var(--text-muted);
+        font-size: var(--text-xs);
+        text-align: center;
+        line-height: 1.4;
+      }
+
+      .chat-day {
+        font-weight: 600;
+      }
+
+      .chat-msg {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        max-width: 80%;
+        margin-top: 8px;
+      }
+
+      .chat-msg.cont {
+        margin-top: 0;
+      }
+
+      .chat-msg.mine {
+        align-self: flex-end;
+        align-items: flex-end;
+      }
+
+      .chat-bubble {
+        padding: 7px 12px;
+        border-radius: var(--radius-lg);
+        background: var(--surface-2);
+        border: var(--hairline);
+        line-height: 1.45;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        user-select: text;
+      }
+
+      .chat-msg.mine .chat-bubble {
+        background: var(--accent-wash);
+        border-color: var(--accent-soft);
+      }
+
+      /* The last bubble of a run points at its side, a cue that is shape
+         rather than colour. */
+      .chat-msg.last .chat-bubble {
+        border-bottom-left-radius: 4px;
+      }
+
+      .chat-msg.mine.last .chat-bubble {
+        border-bottom-left-radius: var(--radius-lg);
+        border-bottom-right-radius: 4px;
+      }
+
+      .chat-meta-actions {
+        display: inline-flex;
+        gap: 2px;
+        white-space: nowrap;
+      }
+
+      .chat-bubble.placeholder {
+        color: var(--text-muted);
+        font-style: italic;
+      }
+
+      .chat-msg.failed .chat-bubble {
+        border-style: dashed;
+      }
+
+      .chat-meta {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 18px;
+        padding: 0 4px;
+        color: var(--text-muted);
+        font-size: 0.6875rem;
+        visibility: hidden;
+      }
+
+      .chat-meta svg {
+        width: 12px;
+        height: 12px;
+      }
+
+      .chat-msg:hover .chat-meta,
+      .chat-msg:focus-within .chat-meta,
+      .chat-msg.last .chat-meta,
+      .chat-msg.sending .chat-meta,
+      .chat-msg.failed .chat-meta,
+      .chat-msg.shown .chat-meta {
+        visibility: visible;
+      }
+
+      .chat-msg.mine .chat-meta {
+        justify-content: flex-end;
+        text-align: right;
+      }
+
+      .chat-msg.failed .chat-meta {
+        color: var(--accent-break);
+        flex-wrap: wrap;
+      }
+
+      .chat-msg.failed .chat-link {
+        padding: 0 2px;
+        color: inherit;
+      }
+
+      .chat-composer {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-top: 8px;
+        border-top: var(--hairline);
+      }
+
+      .chat-compose-row {
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+      }
+
+      .chat-tab textarea.chat-input {
+        flex: 1;
+        min-height: var(--field-height);
+        max-height: calc(6 * 1.45em + 20px);
+        padding: 9px 16px;
+        line-height: 1.45;
+        resize: none;
+        overflow-y: auto;
+        border-radius: calc(var(--field-height) / 2);
+      }
+
+      .chat-send {
+        flex-shrink: 0;
+        width: var(--field-height);
+        padding: 0;
+        border-radius: var(--radius-pill);
+      }
+
+      .chat-compose-foot {
+        display: flex;
+        gap: 8px;
+        min-height: 16px;
+        padding: 0 12px;
+        color: var(--text-muted);
+        font-size: 0.6875rem;
+      }
+
+      .chat-compose-foot .chat-hint {
+        flex: 1;
+      }
+
+      .chat-count[data-over] {
+        color: var(--accent-break);
+        font-weight: 600;
+      }
+
+      .chat-stop {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        padding: 10px 8px 2px;
+        color: var(--text-muted);
+        text-align: center;
+      }
+
+      .sr-chat {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      :root[data-theme="theme-eink"] .chat-bubble {
+        background: transparent;
+        border: 1px solid var(--text-main);
+      }
+
+      :root[data-theme="theme-eink"] .chat-msg.mine .chat-bubble {
+        border: 2px solid var(--text-main);
+      }
     </style>
 
     <!-- ========================================================================= PRE-PAINT THEME BOOT Resolves the stored theme and writes. -->
@@ -18445,6 +19065,15 @@
           >
             Tasks
           </button>
+          <!-- Shown by ChatUI only while chat is available (§17.1). -->
+          <button
+            class="tab-btn"
+            data-target="chat"
+            onclick="switchTab('chat')"
+            hidden
+          >
+            Chat<span class="chat-tab-badge" hidden></span>
+          </button>
         </div>
 
         <!-- Tab Content Area: Historical Shift Logbook -->
@@ -19696,6 +20325,14 @@
             </div>
           </div>
         </div>
+
+        <!-- Chat (§17). ChatUI draws everything inside; the tab stays hidden
+             while chat is signed out or disabled. -->
+        <div
+          id="tab-chat"
+          class="tab-content chat-tab"
+          style="display: none; flex-direction: column; height: 100%"
+        ></div>
 
         <!-- Data Export / Restore / Wipe Panel -->
         <div class="sidebar-footer">
@@ -23820,6 +24457,20 @@
           '<circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="9.6" r="3.2"></circle><path d="M17.4 19.2a5.4 5.4 0 0 0-10.8 0"></path>',
         "sprite-110":
           '<circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 13.5"></polyline>',
+        /* Chat (sprite-111 on, §17.1). A speech bubble: the tab, the phone
+           header's button and the empty states. */
+        "sprite-111":
+          '<path d="M20 12.5a7.5 7.5 0 0 1-11 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5z"></path>',
+        /* Send: a paper plane. */
+        "sprite-112":
+          '<path d="M21 3 10.5 13.5"></path><path d="M21 3l-6.5 18-4-7.5-7.5-4z"></path>',
+        /* Lock: the unlock prompt. */
+        "sprite-113":
+          '<rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7.5a4 4 0 0 1 8 0V11"></path>',
+        /* One check: "Sent". Never two (D9: no delivered or read ticks). */
+        "sprite-114": '<polyline points="20 6 9 17 4 12"></polyline>',
+        /* Back. */
+        "sprite-115": '<polyline points="15 18 9 12 15 6"></polyline>',
       };
 
       function getSprite(id) {
@@ -34004,8 +34655,9 @@
           cp === 0xffa0; // soft hyphen and blank lookalikes
         const isMark = (ch) => /\p{M}/u.test(ch);
 
-        // The one function every path uses: input, before encrypting, on render.
-        function clean(raw) {
+        /* What typing and pasting keep: every character rule of clean(), but
+           not its tidying of blank space, which would fight the caret. */
+        function strip(raw) {
           if (typeof raw !== "string") return "";
           // NFC so the same text is always the same bytes. (No lookbehind anywhere
           // in this file: Safari before 16.4 rejects it at parse time, which would
@@ -34054,9 +34706,13 @@
             }
             out.push(ch);
           }
+          return out.join("");
+        }
+
+        // The one function every path uses: input, before encrypting, on render.
+        function clean(raw) {
           // Trailing/leading blank space and runs of empty lines are noise.
-          return out
-            .join("")
+          return strip(raw)
             .replace(/[ \u00a0]+\n/g, "\n")
             .replace(/\n{3,}/g, "\n\n")
             .trim();
@@ -34071,7 +34727,7 @@
           return { text, chars: n, empty: n === 0, tooLong: n > MAX_CHARS };
         }
 
-        return { clean, check, length, MAX_CHARS };
+        return { clean, strip, check, length, MAX_CHARS };
       })();
 
       const ChatCrypto = (() => {
@@ -35089,6 +35745,7 @@
         let flushing = null;
         let flushAgain = false;
         let unlockFails = 0;
+        let busyOpening = 0;
         let unlockAt = 0;
         const timers = {};
         const listeners = new Set();
@@ -35681,6 +36338,31 @@
           useHeld();
         }
 
+        /* A peer as the server now shows them, over what is kept here.
+           "@old is now @new" while both names may be shown; those lines go
+           with the name when the peer hides or blocks me. */
+        function peerFrom(id, pv) {
+          const was = peers.get(id);
+          const p = {
+            id,
+            pins: {},
+            lines: [],
+            alarm: null,
+            ...was,
+            state: pv.state || "gone",
+            username: typeof pv.username === "string" ? pv.username : null,
+          };
+          if (!p.username) {
+            p.lines = p.lines.filter((l) => !l.from);
+          } else if (was && was.username && was.username !== p.username) {
+            p.lines = [
+              ...p.lines,
+              { from: was.username, to: p.username, at_ms: now() },
+            ];
+          }
+          return p;
+        }
+
         async function applyChange(ch) {
           const old = convs.get(ch.id);
           const c = {
@@ -35703,15 +36385,7 @@
           /* The peer's name only while they are visible (or blocked by me
              while visible): hidden, or blocking me, drops it everywhere. */
           const pv = ch.peer || {};
-          const p = {
-            id: ch.peer_id,
-            pins: {},
-            lines: [],
-            alarm: null,
-            ...peers.get(ch.peer_id),
-            state: pv.state || "gone",
-            username: typeof pv.username === "string" ? pv.username : null,
-          };
+          const p = peerFrom(ch.peer_id, pv);
           if (Number.isInteger(pv.key_version)) noteVersion(p, pv.key_version);
           convs.set(c.id, c);
           peers.set(p.id, p);
@@ -36045,7 +36719,7 @@
             if (seen.has(r.id)) continue;
             seen.add(r.id);
             while (lines.length && lines[0].at_ms <= r.at_ms) {
-              out.push({ kind: "key", ...lines.shift() });
+              out.push(lineRow(lines.shift()));
             }
             if (prev && r.seq > prev.seq + 1) {
               out.push({ kind: "gap", after: prev.seq, before: r.seq });
@@ -36071,7 +36745,7 @@
             });
             prev = r;
           }
-          for (const l of lines) out.push({ kind: "key", ...l });
+          for (const l of lines) out.push(lineRow(l));
           const box = (await ChatStore.outbox.all())
             .filter((o) => o.conv === id && !seen.has(o.id))
             .sort((a, b) => a.createdAt - b.createdAt);
@@ -36088,6 +36762,11 @@
             });
           }
           return out;
+        }
+
+        // A key-change line ({v}) or a rename line ({from, to}).
+        function lineRow(l) {
+          return { kind: l.from ? "rename" : "key", ...l };
         }
 
         function conversations() {
@@ -36472,16 +37151,28 @@
           if (!held || !me || !uid) return;
           if (held.kind === "changed") {
             const h = takeHeld();
-            if (h) rotateWith(h.pw, "reset").catch(quiet);
+            if (h) opening(rotateWith(h.pw, "reset"));
             return;
           }
           if (st === "locked") {
             const h = takeHeld();
             // Auth has just accepted it: a box it does not open is stale.
-            if (h) unlockWith(h.pw, true).catch(quiet);
+            if (h) opening(unlockWith(h.pw, true));
             return;
           }
           if (st === "ready") takeHeld();
+        }
+
+        /* While a password from a sign-in or a reset is opening the keys,
+           "locked" is a moment, not a question: the interface shows no
+           prompt for it (16.2). */
+        function opening(p) {
+          busyOpening++;
+          emit("state");
+          p.catch(quiet).finally(() => {
+            busyOpening--;
+            emit("state");
+          });
         }
 
         function passwordReady(pw) {
@@ -36747,15 +37438,7 @@
             localAt: Date.now(),
           };
           const pv = r.peer || {};
-          const p = {
-            id: peerId,
-            pins: {},
-            lines: [],
-            alarm: null,
-            ...peers.get(peerId),
-            state: pv.state || "gone",
-            username: typeof pv.username === "string" ? pv.username : null,
-          };
+          const p = peerFrom(peerId, pv);
           if (Number.isInteger(pv.key_version)) noteVersion(p, pv.key_version);
           convs.set(c.id, c);
           peers.set(peerId, p);
@@ -37041,6 +37724,10 @@
           get why() {
             return why;
           },
+          // A sign-in or reset password is opening the keys: no prompt.
+          get unlocking() {
+            return busyOpening > 0 || !!(held && held.kind === "signin");
+          },
           get persistent() {
             return ChatStore.persistent;
           },
@@ -37049,6 +37736,9 @@
           },
           get limits() {
             return boot ? { ...boot.limits } : null;
+          },
+          get ttl() {
+            return ttl;
           },
           get notices() {
             return notices.slice();
@@ -37126,6 +37816,1290 @@
       window.ChatStore = ChatStore;
       window.ChatNet = ChatNet;
       window.ChatEngine = ChatEngine;
+
+      /* ── chat: interface (§17) ─────────────────────────────────────────
+         The fourth tab: onboarding, the unlock prompt, the conversation
+         list, the open conversation and its composer. Every name and every
+         message goes into the page as text, never as markup. The engine owns
+         all state; this draws it, and redraws on its onChange, at most once
+         a frame. */
+      const ChatUI = (() => {
+        const NAME_RE = /^[a-z][a-z0-9_]{1,18}[a-z0-9]$/;
+        const COUNT_FROM = 1800;
+        const PAGE = 100; // messages drawn at once, newest first (EC95)
+        const GROUP_MS = 5 * 60000;
+        const PLACEHOLDER = {
+          key: "Sent before a key change. It can't be read on this device.",
+          unavailable: "Can't be read right now.",
+          failed: "This message couldn't be decrypted.",
+          empty: "(message had no text)",
+        };
+        const NOT_SENT = {
+          CHAT_PEER_UNAVAILABLE:
+            "Not delivered: this person can't receive messages right now",
+          CHAT_NOT_MEMBER: "This chat was deleted",
+          CHAT_PEER_BLOCKED: "Not sent: you blocked this person",
+          CHAT_KEY_ALARM: "Not sent: their security key changed",
+        };
+        const VISIBLE_TEXT =
+          "Visible: people who are also visible can find you and message you.";
+        const HIDDEN_TEXT =
+          "Hidden: nobody can find you or message you, and your name is hidden from people you've talked to. You can still read your chats.";
+
+        const E = window.ChatEngine;
+        const root = document.getElementById("tab-chat");
+        const tabBtn = document.querySelector('.tab-btn[data-target="chat"]');
+        const tabBadge = tabBtn && tabBtn.querySelector(".chat-tab-badge");
+        let available = false;
+        let shown = false;
+        let drawn = null; // "intro" | "setup" | "split"
+        let frame = 0;
+        let ob = null; // onboarding: { step, name, visible, status }
+        let openId = null;
+        let deletedTimer = null;
+        let limit = PAGE;
+        let sig = "";
+        let drawing = 0;
+        let unlockWait = null;
+        const els = {};
+
+        /* ── small helpers ── */
+
+        function h(tag, props, ...kids) {
+          const el = document.createElement(tag);
+          for (const k of Object.keys(props || {})) {
+            const v = props[k];
+            if (v === null || v === undefined || v === false) continue;
+            if (k === "class") el.className = v;
+            else if (k === "text") el.textContent = v;
+            else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+            else el.setAttribute(k, v === true ? "" : String(v));
+          }
+          for (const c of kids.flat()) {
+            if (c !== null && c !== undefined && c !== false) el.append(c);
+          }
+          return el;
+        }
+        function icon(id, cls) {
+          const s = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "svg",
+          );
+          s.setAttribute("viewBox", "0 0 24 24");
+          s.setAttribute("fill", "none");
+          s.setAttribute("stroke", "currentColor");
+          s.setAttribute("stroke-width", "1.8");
+          s.setAttribute("stroke-linecap", "round");
+          s.setAttribute("stroke-linejoin", "round");
+          s.setAttribute("aria-hidden", "true");
+          if (cls) s.setAttribute("class", cls);
+          s.innerHTML = getSprite(id);
+          return s;
+        }
+        const label = (c) =>
+          c && c.peer && c.peer.username
+            ? "@" + c.peer.username
+            : "Hidden user";
+        function avatar(c) {
+          const name = c && c.peer && c.peer.username;
+          return h(
+            "span",
+            { class: "chat-avatar", "aria-hidden": "true" },
+            name ? name[0] : icon("sprite-051"),
+          );
+        }
+        function fmt(ms, o) {
+          return new Intl.DateTimeFormat(undefined, o).format(ms);
+        }
+        function clock(ms) {
+          return fmt(
+            ms,
+            isClock24()
+              ? { hourCycle: "h23", hour: "2-digit", minute: "2-digit" }
+              : { hour: "numeric", minute: "2-digit", hour12: true },
+          );
+        }
+        function midnight(ms) {
+          const d = new Date(ms);
+          d.setHours(0, 0, 0, 0);
+          return d.getTime();
+        }
+        // List rows: today the time, this week the weekday, else the date.
+        function when(ms) {
+          if (!ms) return "";
+          const today = midnight(Date.now());
+          if (ms >= today) return clock(ms);
+          if (ms >= today - 6 * 86400000) return fmt(ms, { weekday: "short" });
+          return fmt(ms, { month: "short", day: "numeric" });
+        }
+        function dayLabel(ms) {
+          const d = midnight(ms);
+          const today = midnight(Date.now());
+          if (d === today) return "Today";
+          if (d === midnight(today - 43200000)) return "Yesterday";
+          return fmt(ms, { weekday: "long", month: "long", day: "numeric" });
+        }
+        const conv = (id) =>
+          E.conversations().find((c) => c.id === id && !c.deleted) || null;
+        const focused = () =>
+          !document.hidden &&
+          (typeof document.hasFocus !== "function" || document.hasFocus());
+
+        /* ── the tab and its badge ── */
+
+        function syncTab() {
+          const s = E.state;
+          const ok = s !== "signed_out" && s !== "disabled";
+          if (ok !== available) {
+            available = ok;
+            if (tabBtn) tabBtn.hidden = !ok;
+          }
+          if (!ok && shown) {
+            const off = s === "disabled" && E.why === "off";
+            switchTab("insights");
+            if (off) showAppToast("Chat is turned off right now.", "info");
+          }
+          if (!ok) {
+            ob = null;
+            closeConv(true);
+          }
+          const n = ok
+            ? E.conversations().reduce(
+                (t, c) => t + (c.deleted ? 0 : c.unread || 0),
+                0,
+              )
+            : 0;
+          if (tabBadge) {
+            tabBadge.hidden = !n;
+            tabBadge.textContent = n > 9 ? "9+" : String(n);
+            tabBadge.setAttribute("aria-hidden", "true");
+          }
+          if (tabBtn) {
+            tabBtn.setAttribute("aria-label", n ? `Chat, ${n} unread` : "Chat");
+          }
+        }
+
+        function tabChanged(target) {
+          const was = shown;
+          shown = target === "chat";
+          if (shown && !was) {
+            drawn = null;
+            draw();
+            const first =
+              root.querySelector("[data-autofocus]") ||
+              root.querySelector(".chat-row");
+            if (first && !openId) first.focus({ preventScroll: true });
+          }
+          tellEngine();
+        }
+
+        function open() {
+          if (!available) return;
+          if (window.MobileShell && MobileShell.active) return;
+          switchTab("chat");
+        }
+
+        // What is on screen decides how often the engine polls (16.4).
+        /* Only when it changes: focus itself the engine reads on its own,
+           so a blur here never overrides a view set elsewhere. */
+        let told = null; // the engine starts with nothing on screen
+        function tellEngine() {
+          const v = shown && !document.hidden ? openId || "" : null;
+          if (v !== told) {
+            told = v;
+            E.setView(
+              v === null ? null : { list: true, conversation: v || null },
+            );
+          }
+          if (els.log) {
+            els.log.setAttribute(
+              "aria-live",
+              shown && openId && focused() ? "polite" : "off",
+            );
+          }
+        }
+
+        function later() {
+          if (frame) return;
+          frame = requestAnimationFrame(() => {
+            frame = 0;
+            draw();
+          });
+        }
+
+        function draw() {
+          syncTab();
+          if (!shown || !available) return;
+          const s = E.state;
+          if (s !== "not_set_up") ob = null;
+          const view = s === "not_set_up" ? (ob ? "setup" : "intro") : "split";
+          if (view !== drawn) {
+            drawn = view;
+            sig = "";
+            for (const k of Object.keys(els)) delete els[k];
+            root.replaceChildren();
+            if (view === "intro") drawIntro();
+            else if (view === "setup") drawSetup();
+            else buildSplit();
+          }
+          if (view === "split") {
+            drawBanners();
+            drawUnlock();
+            drawList();
+            drawConv();
+          }
+        }
+
+        /* ── onboarding (17.2) ── */
+
+        function drawIntro() {
+          const btn = h("button", {
+            class: "btn-info-outline chat-btn",
+            type: "button",
+            text: "Set up chat",
+            "data-autofocus": true,
+            onclick: () => {
+              ob = { step: 1, name: "", visible: true, status: null };
+              later();
+            },
+          });
+          root.append(
+            h(
+              "div",
+              { class: "chat-center" },
+              h(
+                "div",
+                { class: "chat-card" },
+                icon("sprite-111", "chat-icon"),
+                h("h3", { text: "Chat" }),
+                h("p", {
+                  text: "Message other nodrift users. Messages are end-to-end encrypted and disappear 24 hours after they're sent.",
+                }),
+                btn,
+              ),
+            ),
+          );
+        }
+
+        function normal(v) {
+          return String(v || "")
+            .trim()
+            .replace(/^@/, "")
+            .trim()
+            .toLowerCase();
+        }
+        const nameOk = (n) => NAME_RE.test(n) && n.indexOf("__") === -1;
+        const NAME_NOTES = {
+          available: ["Available", "ok"],
+          yours: ["That's your current name", ""],
+          taken: ["Taken", "bad"],
+          reserved: ["That name is reserved", "bad"],
+          invalid: [
+            "3 to 20 letters, numbers or _, starting with a letter",
+            "bad",
+          ],
+          checking: ["Checking...", ""],
+          unknown: ["Couldn't check that name right now.", ""],
+        };
+        let checkTimer = null;
+        let checkSeq = 0;
+
+        function drawSetup() {
+          const step = ob.step;
+          const card = h("div", { class: "chat-card" });
+          const note = h("p", {
+            class: "chat-note",
+            role: "status",
+            "aria-live": "polite",
+          });
+          const setNote = (key, text, tone) => {
+            const n = NAME_NOTES[key];
+            note.textContent = n ? n[0] : text || "";
+            note.dataset.tone = n ? n[1] : tone || "";
+          };
+          const back = (to) =>
+            h("button", {
+              class: "btn-secondary chat-btn",
+              type: "button",
+              text: to ? "Back" : "Cancel",
+              onclick: () => {
+                if (to) ob.step = to;
+                else ob = null;
+                drawn = null;
+                later();
+              },
+            });
+          card.append(
+            h("span", { class: "chat-step", text: `Step ${step} of 3` }),
+          );
+          if (step === 1) {
+            const input = h("input", {
+              class: "input-standard",
+              type: "text",
+              id: "chat-setup-name",
+              autocomplete: "off",
+              autocapitalize: "none",
+              spellcheck: "false",
+              maxlength: "40",
+              "aria-describedby": "chat-setup-note",
+              "data-autofocus": true,
+            });
+            input.value = ob.name;
+            note.id = "chat-setup-note";
+            const next = h("button", {
+              class: "btn-info-outline chat-btn",
+              type: "button",
+              text: "Next",
+            });
+            const ready = () =>
+              ["available", "yours", "unknown"].indexOf(ob.status) !== -1;
+            const sync = () => {
+              next.disabled = !ready();
+            };
+            const check = () => {
+              const n = normal(input.value);
+              ob.name = n;
+              clearTimeout(checkTimer);
+              const seq = ++checkSeq;
+              if (!n) {
+                ob.status = null;
+                setNote(null, "");
+              } else if (!nameOk(n)) {
+                ob.status = "invalid";
+                setNote("invalid");
+              } else {
+                ob.status = "checking";
+                setNote("checking");
+                checkTimer = setTimeout(async () => {
+                  let r;
+                  try {
+                    r = await E.checkUsername(n);
+                  } catch (e) {
+                    r = "unknown";
+                  }
+                  if (seq !== checkSeq || !ob) return;
+                  ob.status = NAME_NOTES[r] ? r : "unknown";
+                  setNote(ob.status);
+                  sync();
+                }, 400);
+              }
+              sync();
+            };
+            const go = () => {
+              if (!ready()) return;
+              ob.step = 2;
+              drawn = null;
+              later();
+            };
+            input.addEventListener("input", check);
+            input.addEventListener("keydown", (e) => {
+              if (e.key === "Enter" && !e.isComposing) go();
+            });
+            next.addEventListener("click", go);
+            card.append(
+              h("h3", { text: "Choose a username." }),
+              h(
+                "label",
+                { class: "chat-at" },
+                h("span", { class: "sr-chat", text: "Username" }),
+                input,
+              ),
+              note,
+              h("div", { class: "chat-actions" }, back(0), next),
+            );
+            if (ob.status && ob.status !== "checking") setNote(ob.status);
+            else if (ob.name) check();
+            sync();
+          } else if (step === 2) {
+            const text = h("p", {
+              id: "chat-setup-vis",
+              text: ob.visible ? VISIBLE_TEXT : HIDDEN_TEXT,
+            });
+            const box = h("input", {
+              type: "checkbox",
+              id: "chat-setup-visible",
+              "aria-describedby": "chat-setup-vis",
+              "data-autofocus": true,
+            });
+            box.checked = ob.visible;
+            box.addEventListener("change", () => {
+              ob.visible = box.checked;
+              text.textContent = ob.visible ? VISIBLE_TEXT : HIDDEN_TEXT;
+            });
+            card.append(
+              h("h3", { text: "Who can find you?" }),
+              h(
+                "div",
+                { class: "chat-switch-row" },
+                text,
+                h(
+                  "label",
+                  { class: "switch" },
+                  h("span", { class: "sr-chat", text: "Visible" }),
+                  box,
+                  h("span", { class: "slider-toggle" }),
+                ),
+              ),
+              h(
+                "div",
+                { class: "chat-actions" },
+                back(1),
+                h("button", {
+                  class: "btn-info-outline chat-btn",
+                  type: "button",
+                  text: "Next",
+                  onclick: () => {
+                    ob.step = 3;
+                    drawn = null;
+                    later();
+                  },
+                }),
+              ),
+            );
+          } else {
+            const pw = passwordField("chat-setup-password", "new-password");
+            note.id = "chat-setup-pw-note";
+            pw.input.setAttribute("aria-describedby", note.id);
+            const finish = h("button", {
+              class: "btn-info-outline chat-btn",
+              type: "button",
+              text: "Finish",
+            });
+            const run = async () => {
+              if (finish.disabled) return;
+              finish.disabled = true;
+              finish.textContent = "Setting up...";
+              setNote(null, "");
+              try {
+                await E.setup({
+                  username: ob.name,
+                  visible: ob.visible,
+                  password: pw.input.value,
+                });
+                pw.input.value = "";
+                ob = null;
+                drawn = null;
+                later();
+                return;
+              } catch (e) {
+                const c = e && e.code;
+                if (/^CHAT_USERNAME_(TAKEN|RESERVED|INVALID)$/.test(c)) {
+                  pw.input.value = "";
+                  ob.step = 1;
+                  ob.status =
+                    c === "CHAT_USERNAME_TAKEN"
+                      ? "taken"
+                      : c === "CHAT_USERNAME_RESERVED"
+                        ? "reserved"
+                        : "invalid";
+                  drawn = null;
+                  later();
+                  return;
+                }
+                setNote(
+                  null,
+                  c === "CHAT_WRONG_PASSWORD"
+                    ? "That's not your nodrift password."
+                    : c === "CHAT_RATE_LIMITED"
+                      ? "Too many tries. Try again in a few minutes."
+                      : c === "CHAT_NETWORK"
+                        ? "Couldn't reach the server. Try again."
+                        : "Chat couldn't be set up. Try again.",
+                  "bad",
+                );
+              }
+              finish.disabled = false;
+              finish.textContent = "Finish";
+              pw.input.focus();
+            };
+            finish.addEventListener("click", run);
+            pw.input.addEventListener("keydown", (e) => {
+              if (e.key === "Enter" && !e.isComposing) run();
+            });
+            card.append(
+              h("h3", { text: "Confirm your password." }),
+              h("p", {
+                text: "Enter your nodrift password. It protects your chat key, so signing in on another device opens your chats there too.",
+              }),
+              pw.wrap,
+              note,
+              h("div", { class: "chat-actions" }, back(2), finish),
+            );
+          }
+          root.append(h("div", { class: "chat-center" }, card));
+          const f = card.querySelector("[data-autofocus]");
+          if (f && shown) f.focus({ preventScroll: true });
+        }
+
+        // The app's password box, with its show/hide eye.
+        function passwordField(id, autocomplete) {
+          const input = h("input", {
+            type: "password",
+            id,
+            class: "input-standard",
+            placeholder: "nodrift password",
+            autocomplete,
+            "aria-label": "nodrift password",
+            "data-autofocus": true,
+          });
+          const eye = h("button", {
+            type: "button",
+            class: "input-reveal",
+            "aria-label": "Show password",
+            "aria-pressed": "false",
+            onmousedown: (e) => e.preventDefault(),
+            onclick: (e) => togglePasswordReveal(e.currentTarget),
+          });
+          eye.innerHTML =
+            '<svg class="icon-show" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg><svg class="icon-hide" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>';
+          return {
+            input,
+            wrap: h("span", { class: "input-password" }, input, eye),
+          };
+        }
+
+        /* ── the list, the unlock prompt and the conversation ── */
+
+        function buildSplit() {
+          els.banners = h("div", { class: "chat-banners" });
+          els.unlock = h("div");
+          els.me = h("span", { class: "chat-me" });
+          els.list = h("ul", { class: "chat-list", "aria-label": "Chats" });
+          els.rows = new Map();
+          els.listCol = h(
+            "div",
+            { class: "chat-col chat-list-col" },
+            h(
+              "div",
+              { class: "chat-head" },
+              h("h3", { text: "Chats" }),
+              els.me,
+            ),
+            els.unlock,
+            els.list,
+          );
+          els.convCol = h("div", { class: "chat-col chat-conv-col" });
+          els.split = h(
+            "div",
+            { class: "chat-split" },
+            els.listCol,
+            els.convCol,
+          );
+          els.convFor = undefined;
+          root.append(els.banners, els.split);
+        }
+
+        function drawBanners() {
+          const want = [];
+          if (E.offline) {
+            want.push([
+              "offline",
+              "Offline. Messages will send when you're back.",
+            ]);
+          }
+          if (E.notices.some((n) => n.type === "renewed")) {
+            want.push([
+              "renewed",
+              "Your chat key was renewed because your password changed. Messages from before that can't be read on this device.",
+            ]);
+          }
+          const key = want.map((w) => w[0]).join();
+          if (els.banners.dataset.key === key) return;
+          els.banners.dataset.key = key;
+          els.banners.replaceChildren(
+            ...want.map(([type, text]) =>
+              h(
+                "div",
+                { class: "chat-banner", role: "status" },
+                h("span", { text }),
+                type === "offline"
+                  ? null
+                  : h("button", {
+                      class: "btn-secondary chat-btn small",
+                      type: "button",
+                      text: "OK",
+                      onclick: () => E.dismiss(type),
+                    }),
+              ),
+            ),
+          );
+        }
+
+        function drawUnlock() {
+          if (E.state !== "locked" || E.unlocking) {
+            clearInterval(unlockWait);
+            if (els.unlock.firstChild) els.unlock.replaceChildren();
+            return;
+          }
+          if (els.unlock.firstChild) return;
+          const pw = passwordField("chat-unlock-password", "current-password");
+          const note = h("p", {
+            class: "chat-note",
+            id: "chat-unlock-note",
+            role: "status",
+            "aria-live": "polite",
+          });
+          pw.input.setAttribute("aria-describedby", note.id);
+          const btn = h("button", {
+            class: "btn-info-outline chat-btn",
+            type: "button",
+            text: "Unlock",
+          });
+          const wait = (ms, msg) => {
+            clearInterval(unlockWait);
+            const until = Date.now() + ms;
+            const tick = () => {
+              const left = Math.ceil((until - Date.now()) / 1000);
+              if (left <= 0) {
+                clearInterval(unlockWait);
+                unlockWait = null;
+                btn.disabled = false;
+                note.textContent = msg;
+                return;
+              }
+              btn.disabled = true;
+              note.textContent = `${msg}. Try again in ${left} s.`;
+            };
+            tick();
+            if (ms > 0) unlockWait = setInterval(tick, 250);
+          };
+          const run = async () => {
+            if (btn.disabled) return;
+            btn.disabled = true;
+            note.textContent = "";
+            note.dataset.tone = "";
+            try {
+              await E.unlock(pw.input.value);
+              pw.input.value = "";
+              btn.disabled = false;
+            } catch (e) {
+              const c = e && e.code;
+              note.dataset.tone = "bad";
+              if (c === "CHAT_WRONG_PASSWORD" || c === "CHAT_WAIT") {
+                wait(Number(e.detail) || 0, "Wrong password");
+                return;
+              }
+              btn.disabled = false;
+              note.textContent =
+                c === "CHAT_NETWORK"
+                  ? "Couldn't reach the server. Try again."
+                  : "Chat couldn't be unlocked. Try again.";
+            }
+          };
+          btn.addEventListener("click", run);
+          pw.input.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.isComposing) run();
+          });
+          const forgot = h("button", {
+            class: "chat-link",
+            type: "button",
+            text: "Forgot password?",
+            onclick: async () => {
+              const email = window.SyncNet && SyncNet.email;
+              if (!email) return;
+              try {
+                await SyncNet.requestReset(email);
+              } catch (e) {
+                note.dataset.tone = "bad";
+                note.textContent = "Couldn't send a reset code. Try again.";
+                return;
+              }
+              if (typeof window.syncStartRecovery === "function") {
+                syncStartRecovery(email);
+              }
+            },
+          });
+          els.unlock.append(
+            h(
+              "div",
+              { class: "chat-card inline" },
+              h(
+                "div",
+                { class: "chat-switch-row" },
+                icon("sprite-113", "chat-icon"),
+                h("p", {
+                  text: "Enter your nodrift password to read chat on this device.",
+                }),
+              ),
+              pw.wrap,
+              note,
+              btn,
+              forgot,
+            ),
+          );
+        }
+
+        function drawList() {
+          const me = E.me;
+          els.me.textContent = me && me.username ? "@" + me.username : "";
+          const list = E.conversations().filter((c) => !c.deleted);
+          const cutoff = E.serverNow() - E.ttl;
+          if (!list.length) {
+            if (!els.list.querySelector(".chat-empty")) {
+              els.rows.clear();
+              els.list.replaceChildren(
+                h("li", {
+                  class: "chat-empty",
+                  text: "No chats yet. Find someone in People.",
+                }),
+              );
+            }
+            return;
+          }
+          const empty = els.list.querySelector(".chat-empty");
+          if (empty) empty.remove();
+          const ids = new Set(list.map((c) => c.id));
+          for (const [id, row] of els.rows) {
+            if (!ids.has(id)) {
+              row.li.remove();
+              els.rows.delete(id);
+            }
+          }
+          let order = true;
+          list.forEach((c, i) => {
+            let row = els.rows.get(c.id);
+            if (!row) {
+              row = { name: h("span", { class: "chat-name" }) };
+              row.when = h("span", { class: "chat-when" });
+              row.sub = h("span", { class: "chat-sub" });
+              row.badge = h("span", {
+                class: "chat-unread",
+                "aria-hidden": "true",
+              });
+              row.av = h("span");
+              row.btn = h(
+                "button",
+                {
+                  class: "chat-row",
+                  type: "button",
+                  "data-id": c.id,
+                  onclick: () => openConv(c.id),
+                },
+                row.av,
+                h(
+                  "span",
+                  { class: "chat-row-text" },
+                  h("span", { class: "chat-row-top" }, row.name, row.when),
+                  row.sub,
+                ),
+                row.badge,
+              );
+              row.li = h("li", null, row.btn);
+              els.rows.set(c.id, row);
+              order = false;
+            }
+            const name = label(c);
+            if (row.name.textContent !== name) {
+              row.name.textContent = name;
+              row.name.classList.toggle("mono", !!c.peer.username);
+              row.av.replaceWith((row.av = avatar(c)));
+            }
+            const t = when(c.last_ms);
+            if (row.when.textContent !== t) row.when.textContent = t;
+            const sub =
+              !c.last_ms || c.last_ms <= cutoff
+                ? "No messages in the last 24 hours"
+                : "";
+            if (row.sub.textContent !== sub) row.sub.textContent = sub;
+            row.sub.hidden = !sub;
+            const n = c.unread || 0;
+            row.badge.hidden = !n;
+            row.badge.textContent = n > 99 ? "99+" : String(n);
+            row.btn.setAttribute(
+              "aria-label",
+              name + (n ? `, ${n} unread` : "") + (t ? `, ${t}` : ""),
+            );
+            row.btn.setAttribute(
+              "aria-current",
+              c.id === openId ? "true" : "false",
+            );
+            if (els.list.children[i] !== row.li) order = false;
+          });
+          if (!order) {
+            for (const c of list) els.list.append(els.rows.get(c.id).li);
+          }
+        }
+
+        function openConv(id) {
+          clearTimeout(deletedTimer);
+          if (openId !== id) limit = PAGE;
+          openId = id;
+          sig = "";
+          if (els.split) els.split.setAttribute("data-open", "");
+          tellEngine();
+          later();
+        }
+
+        function closeConv(quietly) {
+          const was = openId;
+          clearTimeout(deletedTimer);
+          openId = null;
+          sig = "";
+          if (els.split) els.split.removeAttribute("data-open");
+          if (quietly) return;
+          tellEngine();
+          draw();
+          const row = was && els.rows && els.rows.get(was);
+          if (row) row.btn.focus({ preventScroll: true });
+        }
+
+        async function drawConv() {
+          const c = openId && conv(openId);
+          if (!openId) {
+            if (els.convFor !== null) {
+              els.convFor = null;
+              els.convCol.replaceChildren(
+                h("p", {
+                  class: "chat-empty",
+                  text: "Choose a chat to read it.",
+                }),
+              );
+            }
+            return;
+          }
+          if (!c) {
+            if (els.convFor === "deleted") return;
+            els.convFor = "deleted";
+            els.log = null;
+            els.convCol.replaceChildren(
+              h("p", {
+                class: "chat-empty",
+                role: "status",
+                text: "This chat was deleted.",
+              }),
+            );
+            deletedTimer = setTimeout(() => closeConv(), 2500);
+            return;
+          }
+          if (els.convFor !== c.id) buildConv(c);
+          els.convName.textContent = label(c);
+          els.convName.classList.toggle("mono", !!c.peer.username);
+          drawStop(c);
+          const run = ++drawing;
+          const rows = await E.messages(c.id);
+          if (run !== drawing || els.convFor !== c.id) return;
+          drawLog(c, rows);
+        }
+
+        function buildConv(c) {
+          els.convFor = c.id;
+          els.convName = h("span", { class: "chat-name" });
+          els.log = h("div", {
+            class: "chat-log",
+            role: "log",
+            "aria-live": "off",
+            "aria-label": "Messages",
+            tabindex: "0",
+          });
+          els.log.addEventListener("scroll", () => {
+            if (atBottom()) read(c.id);
+          });
+          els.composer = buildComposer(c);
+          els.convCol.replaceChildren(
+            h(
+              "div",
+              { class: "chat-head" },
+              h(
+                "button",
+                {
+                  class: "chat-icon-btn chat-back",
+                  type: "button",
+                  "aria-label": "Back to chats",
+                  onclick: () => closeConv(),
+                },
+                icon("sprite-115"),
+              ),
+              avatar(c),
+              els.convName,
+            ),
+            els.log,
+            els.composer.el,
+          );
+          tellEngine();
+          if (shown && !els.composer.ta.closest("[hidden]")) {
+            els.composer.ta.focus({ preventScroll: true });
+          }
+        }
+
+        const atBottom = () =>
+          !els.log ||
+          els.log.scrollHeight - els.log.scrollTop - els.log.clientHeight < 48;
+
+        // Read up to the newest message while it is on screen (16.8).
+        function read(id) {
+          if (!shown || openId !== id || !focused() || !atBottom()) return;
+          const c = conv(id);
+          if (c && c.last_seq > c.read) E.markRead(id, c.last_seq);
+        }
+
+        function drawLog(c, rows) {
+          const key = JSON.stringify([
+            label(c),
+            limit,
+            rows.map((r) => [
+              r.kind,
+              r.id,
+              r.state,
+              r.reason,
+              r.text,
+              r.placeholder,
+              r.v,
+              r.to,
+            ]),
+          ]);
+          if (key === sig) return read(c.id);
+          sig = key;
+          const log = els.log;
+          const stick = atBottom() || !log.childElementCount;
+          const fromBottom = log.scrollHeight - log.scrollTop;
+          const out = [
+            h("p", {
+              class: "chat-sys",
+              text: "Messages disappear 24 hours after they're sent.",
+            }),
+          ];
+          const shownRows = rows.length > limit ? rows.slice(-limit) : rows;
+          if (shownRows.length < rows.length) {
+            out.push(
+              h("button", {
+                class: "chat-link",
+                type: "button",
+                text: "Show earlier messages",
+                onclick: () => {
+                  limit += PAGE;
+                  sig = "";
+                  later();
+                },
+              }),
+            );
+          }
+          const who = label(c);
+          let day = null;
+          const bubbles = shownRows.map((r) =>
+            r.kind === "message" || r.kind === "outbox" ? r : null,
+          );
+          shownRows.forEach((r, i) => {
+            const at = r.kind === "outbox" ? r.created_ms : r.at_ms;
+            if (at && midnight(at) !== day) {
+              day = midnight(at);
+              out.push(h("p", { class: "chat-day", text: dayLabel(at) }));
+            }
+            if (r.kind === "gap") {
+              out.push(
+                h("p", {
+                  class: "chat-sys",
+                  text: "Some messages may be missing.",
+                }),
+              );
+              return;
+            }
+            if (r.kind === "key") {
+              out.push(
+                h("p", {
+                  class: "chat-sys",
+                  text: `${who}'s chat key changed. Compare safety codes if you didn't expect this.`,
+                }),
+              );
+              return;
+            }
+            if (r.kind === "rename") {
+              out.push(
+                h("p", {
+                  class: "chat-sys",
+                  text: `@${r.from} is now @${r.to}`,
+                }),
+              );
+              return;
+            }
+            const mine = r.kind === "outbox" || r.mine;
+            const prev = bubbles[i - 1];
+            const next = bubbles[i + 1];
+            const prevAt =
+              prev && (prev.kind === "outbox" ? prev.created_ms : prev.at_ms);
+            const nextAt =
+              next && (next.kind === "outbox" ? next.created_ms : next.at_ms);
+            const same = (o, t) =>
+              o &&
+              (o.kind === "outbox" || o.mine) === mine &&
+              t &&
+              Math.abs(t - at) < GROUP_MS &&
+              midnight(t) === midnight(at);
+            out.push(
+              bubble(r, mine, who, same(prev, prevAt), !same(next, nextAt)),
+            );
+          });
+          log.replaceChildren(...out);
+          log.scrollTop = stick
+            ? log.scrollHeight
+            : log.scrollHeight - fromBottom;
+          if (stick) read(c.id);
+        }
+
+        function bubble(r, mine, who, cont, last) {
+          const failed = r.kind === "outbox" && r.state === "failed";
+          const sending = r.kind === "outbox" && !failed;
+          const at = r.kind === "outbox" ? r.created_ms : r.at_ms;
+          const time = at ? clock(at) : "";
+          const text =
+            r.text !== undefined ? r.text : PLACEHOLDER[r.placeholder] || "";
+          const meta = h(
+            "div",
+            { class: "chat-meta" },
+            h("span", { text: time }),
+          );
+          if (mine) {
+            if (failed) {
+              meta.append(
+                h("span", { text: "· " + (NOT_SENT[r.reason] || "Not sent") }),
+                h(
+                  "span",
+                  { class: "chat-meta-actions" },
+                  h("button", {
+                    class: "chat-link",
+                    type: "button",
+                    text: "Retry",
+                    onclick: () => E.retry(r.id).catch(() => {}),
+                  }),
+                  h("button", {
+                    class: "chat-link",
+                    type: "button",
+                    text: "Delete",
+                    onclick: () => E.discard(r.id).catch(() => {}),
+                  }),
+                ),
+              );
+            } else if (sending) {
+              meta.append(icon("sprite-110"), h("span", { text: "Sending" }));
+            } else {
+              meta.append(icon("sprite-114"), h("span", { text: "Sent" }));
+            }
+          }
+          return h(
+            "div",
+            {
+              class:
+                "chat-msg" +
+                (mine ? " mine" : "") +
+                (cont ? " cont" : "") +
+                (last ? " last" : "") +
+                (failed ? " failed" : sending ? " sending" : ""),
+              "data-id": r.id,
+              onclick: (e) => {
+                if (e.target.closest("button")) return;
+                e.currentTarget.classList.toggle("shown");
+              },
+            },
+            h("span", {
+              class: "sr-chat",
+              text: `${mine ? "You" : who}${time ? ", " + time : ""}: `,
+            }),
+            h("div", {
+              class:
+                "chat-bubble" + (r.text === undefined ? " placeholder" : ""),
+              text,
+            }),
+            meta,
+          );
+        }
+
+        /* ── the composer (17.2) ── */
+
+        function buildComposer(c) {
+          const ta = h("textarea", {
+            class: "input-standard chat-input",
+            rows: "1",
+            placeholder: "Message",
+            "aria-label": `Message ${label(c)}`,
+          });
+          ta.value = c.draft || "";
+          const send = h(
+            "button",
+            {
+              class: "btn-info-outline chat-btn chat-send",
+              type: "button",
+              "aria-label": "Send message",
+              title: "Send message",
+            },
+            icon("sprite-112"),
+          );
+          const hint = h("span", { class: "chat-hint", role: "status" });
+          const count = h("span", { class: "chat-count", hidden: true });
+          const write = h(
+            "div",
+            { class: "chat-composer" },
+            h("div", { class: "chat-compose-row" }, ta, send),
+            h("div", { class: "chat-compose-foot" }, hint, count),
+          );
+          const stop = h("div", { class: "chat-stop", hidden: true });
+          const el = h("div", null, write, stop);
+          const me = {
+            el,
+            ta,
+            send,
+            hint,
+            write,
+            stop,
+            busy: false,
+            draftTimer: null,
+          };
+          const refresh = () => {
+            const r = ChatText.check(ta.value);
+            send.disabled = me.busy || r.empty || r.tooLong;
+            count.hidden = r.chars < COUNT_FROM;
+            count.textContent = `${r.chars.toLocaleString()} / ${ChatText.MAX_CHARS.toLocaleString()}`;
+            count.toggleAttribute("data-over", r.tooLong);
+            ta.style.height = "auto";
+            ta.style.height = ta.scrollHeight + 2 + "px";
+          };
+          const onInput = (e) => {
+            if (e && e.isComposing) return;
+            const v = ta.value;
+            const s = ChatText.strip(v);
+            if (s !== v) {
+              const at = ChatText.strip(v.slice(0, ta.selectionStart)).length;
+              ta.value = s;
+              ta.setSelectionRange(at, at);
+              hint.textContent =
+                "Emoji and special symbols aren't supported in chat.";
+            } else if (!v) {
+              hint.textContent = "";
+            }
+            refresh();
+            clearTimeout(me.draftTimer);
+            const id = c.id;
+            me.draftTimer = setTimeout(() => E.setDraft(id, ta.value), 500);
+          };
+          const go = async () => {
+            const r = ChatText.check(ta.value);
+            if (me.busy || r.empty || r.tooLong) return;
+            /* Cleared at once, so whatever is typed while it is sealed is
+               kept; given back only if it failed and nothing new was typed. */
+            const text = ta.value;
+            me.busy = true;
+            ta.value = "";
+            hint.textContent = "";
+            clearTimeout(me.draftTimer);
+            refresh();
+            try {
+              await E.send(c.id, text);
+              E.setDraft(c.id, ta.value);
+              sig = "";
+            } catch (e) {
+              const code = e && e.code;
+              if (!ta.value) ta.value = text;
+              hint.textContent =
+                code === "CHAT_PEER_UNAVAILABLE"
+                  ? "You can't send messages to this person right now."
+                  : code === "CHAT_LOCKED"
+                    ? "Unlock chat to send messages."
+                    : "Your message couldn't be sent. Try again.";
+            }
+            me.busy = false;
+            refresh();
+            if (shown) ta.focus({ preventScroll: true });
+            later();
+          };
+          ta.addEventListener("input", onInput);
+          ta.addEventListener("compositionend", () => onInput());
+          ta.addEventListener("keydown", (e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+            if (e.keyCode === 229 || isTouchDevice()) return;
+            e.preventDefault();
+            go();
+          });
+          send.addEventListener("click", go);
+          ta.addEventListener("focus", () => read(c.id));
+          refresh();
+          requestAnimationFrame(refresh);
+          return me;
+        }
+
+        // The composer gives way to a reason when sending can't work.
+        function drawStop(c) {
+          const comp = els.composer;
+          const me = E.me;
+          let text = null;
+          let action = null;
+          if (E.state === "locked" && E.unlocking) {
+            text = "Opening chat...";
+          } else if (E.state === "locked") {
+            text = "Unlock chat to send messages.";
+            action = [
+              "Unlock",
+              () => {
+                closeConv();
+                const f = document.getElementById("chat-unlock-password");
+                if (f) f.focus();
+              },
+            ];
+          } else if (me && me.visible === false) {
+            text = "You're hidden, so you can't send messages.";
+            action = ["Become visible", () => E.setVisibility(true)];
+          } else if (c.peer.state === "blocked") {
+            text = `You blocked ${label(c)}.`;
+            action = ["Unblock", () => E.unblock(c.peer_id)];
+          } else if (c.peer.state !== "visible") {
+            text = "You can't send messages to this person right now.";
+          } else if (c.alarm) {
+            text = `${label(c)}'s security key changed in a way that shouldn't happen. Compare safety codes before you continue.`;
+            action = ["Accept new key", () => E.acceptKey(c.id)];
+          }
+          const key = text ? text + (action ? action[0] : "") : "";
+          if (comp.stop.dataset.key === key) return;
+          comp.stop.dataset.key = key;
+          comp.write.hidden = !!text;
+          comp.stop.hidden = !text;
+          comp.stop.replaceChildren();
+          if (!text) return;
+          comp.stop.append(h("span", { text }));
+          if (action) {
+            const b = h("button", {
+              class: "btn-secondary chat-btn small",
+              type: "button",
+              text: action[0],
+            });
+            b.addEventListener("click", async () => {
+              b.disabled = true;
+              try {
+                await action[1]();
+              } catch (e) {
+                showAppToast("That didn't work. Try again.", "error");
+              }
+              b.disabled = false;
+            });
+            comp.stop.append(b);
+          }
+        }
+
+        /* ── wiring ── */
+
+        if (E && root) {
+          E.onChange(later);
+          document.addEventListener("visibilitychange", () => {
+            tellEngine();
+            if (openId) read(openId);
+          });
+          window.addEventListener("focus", () => {
+            tellEngine();
+            if (openId && atBottom()) read(openId);
+          });
+          window.addEventListener("blur", tellEngine);
+          syncTab();
+        }
+
+        return {
+          get available() {
+            return available;
+          },
+          get current() {
+            return openId;
+          },
+          open,
+          openConversation: openConv,
+          tabChanged,
+        };
+      })();
+      window.ChatUI = ChatUI;
 
       window.leaseTakeOver = function () {
         SessionLease.takeOver();
@@ -51444,6 +53418,11 @@
           switchTab("tasks");
         }
 
+        if (e.altKey && e.key === "4" && window.ChatUI && ChatUI.available) {
+          e.preventDefault();
+          ChatUI.open();
+        }
+
         // Alt+K opens Logbook Search
         if (e.altKey && e.key.toLowerCase() === "k") {
           const searchInput = DOM.filterSearch;
@@ -53213,8 +55192,13 @@
            reset code *is* a sign-in, and the new password has to be set
            inside the session that code just granted, so that single pane
            outlives becoming signed in. */
-        if (signedIn && syncAuthPane !== "newpass") syncAuthPane = "signin";
-        const visible = !signedIn || syncAuthPane === "newpass";
+        /* Chat's unlock prompt starts a reset while signed in, so a recovery
+           code pane may show inside a session too (syncStartRecovery). */
+        const recovering =
+          syncAuthPane === "newpass" ||
+          (syncAuthPane === "code" && syncAuthPending.purpose === "recovery");
+        if (signedIn && !recovering) syncAuthPane = "signin";
+        const visible = !signedIn || recovering;
 
         const wrap = document.getElementById("sync-auth");
         if (wrap) wrap.style.display = visible ? "flex" : "none";
@@ -53331,6 +55315,24 @@
           syncAuthPending = { email, purpose: "signup" };
           syncAuthShow("code");
         });
+      };
+
+      /* "Forgot password?" on chat's unlock prompt, while signed in: the
+         code has gone to the account's address; this opens the panel on
+         the code pane, and the new password set there renews the chat key
+         (SyncNet.updatePassword hands it to chat). */
+      window.syncStartRecovery = function (email) {
+        syncAuthPending = { email, purpose: "recovery" };
+        syncAuthPane = "code";
+        syncAuthClearError();
+        if (
+          DOM.syncConfigPopup &&
+          DOM.syncConfigPopup.classList.contains("show")
+        ) {
+          renderSyncCard();
+        } else {
+          toggleSyncPopup();
+        }
       };
 
       window.syncRequestReset = function () {
@@ -58777,6 +60779,9 @@
             taskScrollTopBtn.classList.remove("visible");
           }
         }
+
+        // Chat polls faster and marks messages read only while it is shown.
+        if (window.ChatUI) ChatUI.tabChanged(target);
       }
 
       /**
