@@ -34607,7 +34607,7 @@
           }
         }
 
-        function idbOpen(uid) {
+        function idbOpen(uid, version = VERSION) {
           return new Promise((resolve, reject) => {
             let settled = false;
             /* Some private modes leave the request unanswered rather than
@@ -34618,7 +34618,9 @@
             }, OPEN_TIMEOUT_MS);
             let r;
             try {
-              r = indexedDB.open(NAME, VERSION);
+              r = version
+                ? indexedDB.open(NAME, version)
+                : indexedDB.open(NAME);
             } catch (e) {
               clearTimeout(timer);
               reject(e);
@@ -34648,6 +34650,13 @@
                 return;
               }
               settled = true;
+              if (
+                Object.keys(STORES).some((s) => !d.objectStoreNames.contains(s))
+              ) {
+                d.close();
+                reject(new Error("Chat store is missing a part"));
+                return;
+              }
               d.onversionchange = () => dropped(d);
               resolve(d);
             };
@@ -34655,6 +34664,13 @@
               clearTimeout(timer);
               if (settled) return;
               settled = true;
+              /* A newer copy of the app in another tab upgraded the
+                 database past this version: use it as it is now, while it
+                 still has every store this copy knows. */
+              if (version && r.error && r.error.name === "VersionError") {
+                idbOpen(uid, 0).then(resolve, reject);
+                return;
+              }
               reject(r.error || new Error("IndexedDB refused to open"));
             };
           });
@@ -35005,28 +35021,1974 @@
 
       /* ── chat: engine ───────────────────────────────────────────────────
 
-         The state machine of blueprint 16.2. The poll loop, the outbox and
-         the key hand-off are not built yet, so the state never leaves
-         signed_out or disabled and the password hooks drop what they are
-         handed. What already works is the erase: every sign-out empties the
-         chat store. */
+         The state machine of blueprint 16.2 and everything that keeps this
+         device's copy of chat right: bootstrap, the poll and fetch loop and
+         its scheduler (11, 16.4), the outbox (16.5), keys and pins (12.5,
+         12.6), decryption with its placeholders (12.7), read markers (16.8),
+         expiry on the server's clock, the password hand-off and the leader
+         tab (16.7). The interface only calls the methods returned at the
+         bottom and listens with onChange; nothing here touches the page.
+
+         Chat is off on the server, or its functions are missing, for most of
+         its life. That path is the cheap one: one bootstrap at start and one
+         every 30 minutes, and the chat store is never opened. */
       const ChatEngine = (() => {
+        const MIN = 60000;
+        const RECHECK_MS = 30 * MIN; // while off; and hidden this long
+        const OFF_VISIBLE_MS = 5 * MIN; // fewest minutes between off re-checks
+        const GAP_MS = 2000; // between two polls, at least
+        const EVERY = { open: 5000, list: 30000, app: 120000, live: 5 * MIN };
+        const LIVE_HIDDEN_MS = 5 * MIN; // nudges still count once hidden
+        const LEADER_MS = 2000;
+        const READ_MS = 1000;
+        const HOLD_MS = MIN; // the password, at most
+        const LRU_MAX = 2000;
+        const TTL_MS = 86400000;
+        const PAGE = 100;
+        const CHANNEL = "nodrift_chat";
+        const STOPPED = "CHAT_STOPPED";
+
+        let st = "signed_out";
+        let why = null; // while disabled: "pending", "off" or "unsupported"
+        let uid = null; // the account this engine is working for
+        let epoch = 0; // bumped by stop(); older async work is dropped
+        let storeOpen = false;
+        let offline = false;
+        let boot = null; // the last bootstrap answer, also kept in meta
+        let me = null; // my profile
+        let ttl = TTL_MS;
+        let offset = null; // the server's clock minus this device's, ms
+        let cursor = 0;
+        let keys = new Map(); // key version -> { kv, privateKey, pk }
+        let peers = new Map();
+        let convs = new Map();
+        let pairs = new Map(); // "my pk|their pk" -> HKDF base key
+        const plain = new Map(); // message id -> { text } or { placeholder }
+        const need = new Set(); // conversations with messages to fetch
+        const keyFetches = new Map();
+        const reads = new Map();
         let outboxSize = 0;
         let outboxFailed = 0;
         let decryptFailures = 0;
+        let sendingId = null;
+        let holdUntil = 0; // rate-limited: no chat_send before this
+        let notices = [];
+        let held = null; // { pw, kind, uid } for a moment (12.4)
+        let heldTimer = null;
+        let setupDraft = null;
+        let view = { conversation: null, list: false };
+        let leader = false;
+        let hiddenAt = document.hidden ? Date.now() : null;
+        let failures = 0;
+        let retryMs = 0;
+        let polling = null;
+        let trailing = false;
+        let lastPollAt = 0;
+        let lastBootAt = 0;
+        let cycles = 0; // polls finished, for diagnostics
+        let flushing = null;
+        let flushAgain = false;
+        let unlockFails = 0;
+        let unlockAt = 0;
+        const timers = {};
+        const listeners = new Set();
+        let bc = null;
+        let parked = null; // erased while still signed in: stays stopped
 
-        function state() {
-          return window.SyncNet && SyncNet.signedIn ? "disabled" : "signed_out";
+        /* ── small helpers ── */
+
+        function err(code, detail, transient) {
+          const e = new Error(code);
+          e.code = code;
+          e.detail = detail === undefined ? null : detail;
+          e.transient = !!transient;
+          return e;
         }
+        const codeOf = (e) => (e && (e.code || e.message)) || "CHAT_ERROR";
+        function alive(ep) {
+          if (ep !== epoch) throw err(STOPPED);
+        }
+        function quiet(e) {
+          if (codeOf(e) !== STOPPED) console.warn("Chat:", codeOf(e));
+        }
+        function later(name, ms, fn) {
+          clearTimeout(timers[name]);
+          timers[name] = undefined;
+          if (ms === null || ms === undefined) return;
+          timers[name] = setTimeout(
+            () => {
+              timers[name] = undefined;
+              fn();
+            },
+            Math.min(Math.max(0, ms), 2147483647),
+          );
+        }
+        const now = () => Date.now() + (offset || 0);
+        const maxPin = (p) =>
+          Object.keys((p && p.pins) || {}).reduce(
+            (a, v) => Math.max(a, Number(v) || 0),
+            0,
+          );
+        const unreadOf = (c) =>
+          (c.lastFetchedSeq || 0) >= (c.last_seq || 0)
+            ? c.unreadLocal || 0
+            : c.unread || 0;
+
+        function emit(type, id) {
+          for (const fn of listeners) {
+            try {
+              fn({ type, id: id || null });
+            } catch (e) {
+              console.warn("Chat listener failed", e);
+            }
+          }
+        }
+        // Other tabs hear counts and states only: never text, keys or
+        // passwords.
+        function post(type, extra) {
+          if (!bc || !uid) return;
+          try {
+            bc.postMessage({ type, uid, ...extra });
+          } catch (e) {}
+        }
+        function changed(id) {
+          emit("changed", id);
+          post("chat:changed");
+        }
+        function setState(next) {
+          if (st === next) return;
+          st = next;
+          emit("state");
+          post("chat:state", { state: next });
+          schedule();
+        }
+        function setOffline(v) {
+          if (offline === v) return;
+          offline = v;
+          emit("state");
+        }
+        function notice(type) {
+          if (notices.some((n) => n.type === type)) return;
+          notices = [...notices, { type, at: Date.now() }];
+          emit("notice");
+        }
+        function save(name, value) {
+          if (storeOpen) ChatStore.meta.set(name, value).catch(quiet);
+        }
+        function noteTime(ms, t0) {
+          if (!Number.isFinite(ms)) return;
+          const next = Math.round(ms - (t0 + Date.now()) / 2);
+          const moved = offset === null || Math.abs(next - offset) > 1000;
+          offset = next;
+          if (moved) save("clockOffset", next);
+        }
+        function backoff() {
+          const base = Math.min(60000, 2000 * 2 ** Math.max(0, failures - 1));
+          return Math.round(base * (0.8 + Math.random() * 0.4));
+        }
+        function supported() {
+          const c = globalThis.crypto;
+          return !!(
+            c &&
+            c.subtle &&
+            typeof c.randomUUID === "function" &&
+            typeof TextEncoder === "function"
+          );
+        }
+        /* The tab that owns the session (work_tracker_primary_lock) is the
+           one that polls; the others sit behind the "open in another tab"
+           notice. */
+        function isLeader() {
+          try {
+            return !isTabConflict && !isFactoryResetting;
+          } catch (e) {
+            return true;
+          }
+        }
+        const active = () =>
+          !!uid && leader && (st === "ready" || st === "locked");
+
+        /* ── the store and what is held in memory ── */
+
+        // Opened only for an account chat is on for, or one that already
+        // has a chat store here (to show it while offline).
+        async function openStore(ep) {
+          if (storeOpen) return;
+          const persistent = await ChatStore.open(uid);
+          alive(ep);
+          storeOpen = true;
+          if (!persistent) notice("memory");
+          await load(ep, false);
+        }
+
+        async function load(ep, fresh) {
+          const [c, o, b, ks, ps, cs, ob] = await Promise.all([
+            ChatStore.meta.get("cursor"),
+            ChatStore.meta.get("clockOffset"),
+            ChatStore.meta.get("bootstrap"),
+            ChatStore.keys.all(),
+            ChatStore.peers.all(),
+            ChatStore.conversations.all(),
+            ChatStore.outbox.all(),
+          ]);
+          alive(ep);
+          cursor = Math.max(fresh ? 0 : cursor, Number(c) || 0);
+          if (offset === null && Number.isFinite(o)) offset = o;
+          if (b && (fresh || !boot)) boot = b;
+          if (b && b.limits && Number(b.limits.message_ttl_ms) > 0) {
+            ttl = Number(b.limits.message_ttl_ms);
+          }
+          if (fresh && boot) me = boot.profile || null;
+          keys = new Map(ks.map((k) => [k.kv, k]));
+          peers = new Map(ps.map((p) => [p.id, p]));
+          convs = new Map(cs.map((x) => [x.id, x]));
+          count(ob);
+        }
+
+        function count(items) {
+          outboxSize = items.length;
+          outboxFailed = items.filter((o) => o.state === "failed").length;
+        }
+        async function recount() {
+          count(await ChatStore.outbox.all());
+        }
+
+        // Everything but meta: the profile is gone (left on another device)
+        // or was made again, so nothing held here applies any more.
+        async function clearLocal() {
+          const names = [
+            "keys",
+            "peers",
+            "conversations",
+            "messages",
+            "outbox",
+          ];
+          await ChatStore.tx(names, "readwrite", async (t) => {
+            for (const s of names) await t.clear(s);
+          });
+          keys = new Map();
+          peers = new Map();
+          convs = new Map();
+          pairs = new Map();
+          plain.clear();
+          need.clear();
+          count([]);
+        }
+
+        async function dbExists() {
+          try {
+            if (typeof indexedDB === "undefined" || !indexedDB) return false;
+            if (typeof indexedDB.databases !== "function") return true;
+            const list = await indexedDB.databases();
+            return list.some((d) => d.name === "NodriftChatDB");
+          } catch (e) {
+            return false;
+          }
+        }
+
+        /* ── starting, stopping, bootstrap ── */
+
+        function begin() {
+          const id = window.SyncNet && SyncNet.signedIn ? SyncNet.userId : null;
+          if (!id) parked = null;
+          if (id && (id === uid || id === parked)) return;
+          if (uid) stop();
+          if (!id) {
+            held = null;
+            setState("signed_out");
+            return;
+          }
+          uid = id;
+          const ep = epoch;
+          if (!bc && typeof BroadcastChannel === "function") {
+            try {
+              bc = new BroadcastChannel(CHANNEL);
+              bc.onmessage = onTabMessage;
+            } catch (e) {
+              bc = null;
+            }
+          }
+          leader = false;
+          why = "pending";
+          st = "disabled";
+          emit("state");
+          start(ep).catch(quiet);
+        }
+
+        async function start(ep) {
+          if (!supported()) {
+            why = "unsupported";
+            emit("state");
+            return;
+          }
+          // Nothing local is compared with anything before the app has
+          // read its own data (the same wait sync has).
+          await whenLocalDataReady();
+          alive(ep);
+          // The lease is settled by now: this tab polls only if it owns it.
+          leader = isLeader();
+          later("leader", LEADER_MS, watchLeader);
+          await bootstrap(ep);
+        }
+
+        /* Stops everything for the current account without deleting
+           anything. In-flight work notices the new epoch and drops its
+           result. The held password survives: it may belong to the sign-in
+           that is starting the next run. */
+        function stop() {
+          epoch++;
+          for (const k of Object.keys(timers)) later(k, null);
+          for (const r of reads.values()) clearTimeout(r.timer);
+          polling = null;
+          trailing = false;
+          flushing = null;
+          flushAgain = false;
+          uid = null;
+          me = null;
+          boot = null;
+          storeOpen = false;
+          offline = false;
+          why = null;
+          cursor = 0;
+          offset = null;
+          failures = 0;
+          holdUntil = 0;
+          lastPollAt = 0;
+          keys = new Map();
+          peers = new Map();
+          convs = new Map();
+          pairs = new Map();
+          plain.clear();
+          need.clear();
+          keyFetches.clear();
+          reads.clear();
+          notices = [];
+          setupDraft = null;
+          sendingId = null;
+          count([]);
+          decryptFailures = 0;
+          unlockFails = 0;
+          unlockAt = 0;
+          leader = false;
+        }
+
+        async function bootstrap(ep = epoch) {
+          later("boot", null);
+          lastBootAt = Date.now();
+          const t0 = Date.now();
+          let b;
+          try {
+            b = await ChatNet.call("chat_bootstrap", {});
+          } catch (e) {
+            alive(ep);
+            if (e.code === "CHAT_DISABLED") return disable();
+            if (e.code === "CHAT_NOT_SIGNED_IN") return;
+            /* Offline, or the server is having a moment. What this device
+               last knew stands, so cached chat stays readable, and the
+               question is asked again. */
+            failures++;
+            retryMs = backoff();
+            if (!storeOpen && (await dbExists())) await openStore(ep);
+            alive(ep);
+            // Shown together with the cached state, never before it.
+            offline = true;
+            if (storeOpen && boot && boot.enabled) {
+              me = boot.profile || null;
+              await sweep();
+              setState(
+                me
+                  ? keys.has(me.key_version)
+                    ? "ready"
+                    : "locked"
+                  : "not_set_up",
+              );
+            }
+            emit("state");
+            later("boot", backoff(), () => bootstrap().catch(quiet));
+            return;
+          }
+          alive(ep);
+          noteTime(b && b.now_ms, t0);
+          if (!b || b.enabled !== true) return disable();
+          failures = 0;
+          setOffline(false);
+          why = null;
+          await openStore(ep);
+          await applyBoot(b, ep, true);
+        }
+
+        function disable() {
+          why = "off";
+          held = null;
+          failures = 0;
+          setOffline(false);
+          later("poll", null);
+          later("gap", null);
+          try {
+            if (window.ChatLive) ChatLive.close();
+          } catch (e) {}
+          if (st === "disabled") emit("state");
+          setState("disabled");
+          later("boot", RECHECK_MS, recheck);
+        }
+        function recheck() {
+          if (!uid || why !== "off") return;
+          if (!leader) return later("boot", RECHECK_MS, recheck);
+          bootstrap().catch(quiet);
+        }
+
+        // A bootstrap answer, from chat_bootstrap or from any call that
+        // returns one (setup, rename, visibility, a new key).
+        async function applyBoot(b, ep, full) {
+          const before = boot && boot.profile;
+          boot = {
+            enabled: true,
+            profile: b.profile || null,
+            has_backup: !!b.has_backup,
+            limits: b.limits || {},
+          };
+          if (Number(boot.limits.message_ttl_ms) > 0) {
+            ttl = Number(boot.limits.message_ttl_ms);
+          }
+          save("bootstrap", boot);
+          const p = boot.profile;
+          /* A profile made again (left and came back while this device was
+             away) shares nothing with what is held here. */
+          if (
+            p &&
+            before &&
+            before.created_ms &&
+            p.created_ms &&
+            before.created_ms !== p.created_ms
+          ) {
+            await clearLocal();
+            alive(ep);
+          }
+          if (!p) {
+            held = null;
+            if (me || keys.size || convs.size || outboxSize) await clearLocal();
+            alive(ep);
+            me = null;
+            setState("not_set_up");
+            return;
+          }
+          me = p;
+          if (full) {
+            await sweep();
+            if (keys.size) await checkOwnKeys(ep);
+          }
+          setState(keys.has(p.key_version) ? "ready" : "locked");
+          useHeld();
+          if (full && active()) {
+            requestPoll();
+            flushOutbox();
+          }
+        }
+
+        // A stored key whose public half is not the server's key of that
+        // version is not ours any more (12.2): deleted before anything uses
+        // it.
+        async function checkOwnKeys(ep) {
+          let list;
+          try {
+            list = await ChatNet.call("chat_keys", { p_user: uid });
+          } catch (e) {
+            alive(ep);
+            return;
+          }
+          alive(ep);
+          await dropMismatched(list);
+        }
+        async function dropMismatched(list) {
+          const server = new Map(
+            (Array.isArray(list) ? list : []).map((k) => [
+              Number(k.version),
+              k.public_key,
+            ]),
+          );
+          for (const k of [...keys.values()]) {
+            if (server.has(k.kv) && server.get(k.kv) !== k.pk) {
+              keys.delete(k.kv);
+              await ChatStore.keys.del(k.kv);
+            }
+          }
+        }
+
+        /* ── the poll scheduler (blueprint 11) ── */
+
+        function liveJoined() {
+          try {
+            return !!(window.ChatLive && ChatLive.joined);
+          } catch (e) {
+            return false;
+          }
+        }
+        function every() {
+          if (document.hidden) return null;
+          if (liveJoined()) return EVERY.live;
+          const focused =
+            typeof document.hasFocus !== "function" || document.hasFocus();
+          if (view.conversation && focused) return EVERY.open;
+          if (view.conversation || view.list) return EVERY.list;
+          return EVERY.app;
+        }
+        function schedule() {
+          if (!active()) {
+            later("poll", null);
+            later("gap", null);
+            return;
+          }
+          const ms = failures ? (document.hidden ? null : retryMs) : every();
+          if (ms === null) return later("poll", null);
+          later("poll", lastPollAt + ms - Date.now(), requestPoll);
+        }
+
+        /* At most one poll in flight and one every 2 seconds; anything
+           asked for in between becomes exactly one trailing poll. */
+        function requestPoll() {
+          if (!active()) return;
+          if (polling) {
+            trailing = true;
+            return;
+          }
+          const wait = lastPollAt + GAP_MS - Date.now();
+          if (wait > 0) {
+            if (!timers.gap) later("gap", wait, requestPoll);
+            return;
+          }
+          later("gap", null);
+          later("poll", null);
+          const p = pollCycle()
+            .catch(quiet)
+            .then(() => {
+              cycles++;
+              if (polling !== p) return;
+              polling = null;
+              if (trailing) {
+                trailing = false;
+                requestPoll();
+              }
+              schedule();
+            });
+          polling = p;
+        }
+
+        async function pollCycle() {
+          const ep = epoch;
+          lastPollAt = Date.now();
+          const since = Date.now();
+          // A peer key that could not be fetched is asked for again.
+          keyFetches.clear();
+          try {
+            let more = true;
+            let reset = false;
+            for (let page = 0; more && page < 50; page++) {
+              const t0 = Date.now();
+              const r = await ChatNet.call("chat_poll", {
+                p_cursor: cursor,
+                p_limit: PAGE,
+              });
+              alive(ep);
+              noteTime(r.now_ms, t0);
+              const v = Number(r.version) || 0;
+              // The server's inbox is behind this device's cursor: start
+              // over from nothing rather than wait for it to catch up.
+              if (v < cursor && !reset) {
+                reset = true;
+                cursor = 0;
+                continue;
+              }
+              /* Deleted for both: drop whatever is not listed before the
+                 changes, so someone who left and came back is a new
+                 contact rather than a key alarm (12.6). */
+              if (Array.isArray(r.ids)) await applyIds(r.ids, since);
+              if ("me" in r) await applyMe(r.me, ep);
+              for (const ch of Array.isArray(r.changes) ? r.changes : []) {
+                if (ch && typeof ch.id === "string") await applyChange(ch);
+              }
+              alive(ep);
+              if (v !== cursor) {
+                cursor = v;
+                save("cursor", v);
+              }
+              more = !!r.more;
+            }
+            for (const id of [...need]) {
+              if (!active()) break;
+              await fetchNew(id, ep);
+            }
+            failures = 0;
+            setOffline(false);
+            await sweep();
+            alive(ep);
+            changed();
+            if (st === "ready") flushOutbox();
+          } catch (e) {
+            if (codeOf(e) === STOPPED || ep !== epoch) return;
+            if (e.code === "CHAT_DISABLED") return disable();
+            if (e.code === "CHAT_NOT_SIGNED_IN") return;
+            failures++;
+            retryMs = backoff();
+            if (e.transient) setOffline(true);
+            else quiet(e);
+          }
+        }
+
+        async function applyIds(ids, since) {
+          const keep = new Set(ids);
+          let gone = false;
+          for (const c of [...convs.values()]) {
+            // Opened here after this poll was asked for: not listed yet.
+            if (keep.has(c.id) || (c.localAt || 0) > since) continue;
+            await dropLocal(c.id);
+            gone = true;
+          }
+          for (const o of await ChatStore.outbox.all()) {
+            if (
+              !keep.has(o.conv) &&
+              !convs.has(o.conv) &&
+              o.createdAt <= since
+            ) {
+              await ChatStore.outbox.del(o.id);
+              gone = true;
+            }
+          }
+          if (gone) await recount();
+        }
+        async function dropLocal(id) {
+          await ChatStore.dropConversation(id, false);
+          convs.delete(id);
+          need.delete(id);
+          for (const [k, v] of plain) if (v.conv === id) plain.delete(k);
+          peers = new Map((await ChatStore.peers.all()).map((p) => [p.id, p]));
+        }
+
+        async function applyMe(m, ep) {
+          if (!m) {
+            // Left chat on another device: the profile is gone.
+            await applyBoot({ profile: null, limits: boot && boot.limits }, ep);
+            return;
+          }
+          me = m;
+          if (boot) {
+            boot = { ...boot, profile: m };
+            save("bootstrap", boot);
+          }
+          if (st === "ready" && !keys.has(m.key_version)) setState("locked");
+          else if (st === "locked" && keys.has(m.key_version)) {
+            setState("ready");
+          }
+          useHeld();
+        }
+
+        async function applyChange(ch) {
+          const old = convs.get(ch.id);
+          const c = {
+            lastFetchedSeq: 0,
+            draft: "",
+            ...old,
+            id: ch.id,
+            peer_id: ch.peer_id,
+            peer: ch.peer || { state: "gone" },
+            last_seq: Math.max(
+              Number(ch.last_seq) || 0,
+              (old && old.last_seq) || 0,
+            ),
+            last_ms: ch.last_ms,
+            read: Math.max(Number(ch.read) || 0, (old && old.read) || 0),
+            unread: Number(ch.unread) || 0,
+            v: ch.v,
+            deleted: false,
+          };
+          /* The peer's name only while they are visible (or blocked by me
+             while visible): hidden, or blocking me, drops it everywhere. */
+          const pv = ch.peer || {};
+          const p = {
+            id: ch.peer_id,
+            pins: {},
+            lines: [],
+            alarm: null,
+            ...peers.get(ch.peer_id),
+            state: pv.state || "gone",
+            username: typeof pv.username === "string" ? pv.username : null,
+          };
+          if (Number.isInteger(pv.key_version)) noteVersion(p, pv.key_version);
+          convs.set(c.id, c);
+          peers.set(p.id, p);
+          await ChatStore.tx(
+            ["conversations", "peers"],
+            "readwrite",
+            async (t) => {
+              await t.put("conversations", c);
+              await t.put("peers", p);
+            },
+          );
+          if (c.last_seq > (c.lastFetchedSeq || 0)) need.add(c.id);
+        }
+
+        const validRow = (m) =>
+          m &&
+          Number.isInteger(m.seq) &&
+          typeof m.id === "string" &&
+          typeof m.iv === "string" &&
+          typeof m.ct === "string" &&
+          Number.isInteger(m.skv) &&
+          Number.isInteger(m.rkv) &&
+          Number.isFinite(m.at_ms);
+
+        // chat_fetch after the last fetched seq until there is no more.
+        async function fetchNew(id, ep) {
+          for (let page = 0; page < 50; page++) {
+            const c = convs.get(id);
+            if (!c) break;
+            const after = c.lastFetchedSeq || 0;
+            let r;
+            try {
+              r = await ChatNet.call("chat_fetch", {
+                p_conversation: id,
+                p_after: after,
+                p_limit: PAGE,
+              });
+            } catch (e) {
+              alive(ep);
+              if (e.code === "CHAT_NOT_MEMBER") return deleted(id);
+              throw e;
+            }
+            alive(ep);
+            const rows = (Array.isArray(r.messages) ? r.messages : []).filter(
+              (m) => validRow(m) && m.seq > after,
+            );
+            if (rows.length) await ChatStore.messages.putAll(id, rows);
+            const top = rows.reduce((a, m) => Math.max(a, m.seq), after);
+            const cur = convs.get(id);
+            if (!cur) break;
+            const last = Number(r.last_seq) || 0;
+            /* Everything up to last_seq was committed before the rows were
+               read, so what is missing below it has expired. */
+            cur.lastFetchedSeq = r.more ? top : Math.max(top, last);
+            cur.last_seq = Math.max(cur.last_seq || 0, last, top);
+            cur.read = Math.max(cur.read || 0, Number(r.read) || 0);
+            await ChatStore.conversations.put(cur);
+            if (!r.more || top === after) break;
+          }
+          need.delete(id);
+        }
+
+        /* Scrolling back: the newest messages below the oldest held, in
+           the rare case a day holds more than the first fetch brought. */
+        async function loadOlder(id) {
+          const ep = epoch;
+          const rows = await ChatStore.messages.inConversation(id);
+          if (!rows.length) return { more: false };
+          const before = rows.reduce((a, m) => Math.min(a, m.seq), Infinity);
+          if (before <= 1) return { more: false };
+          const r = await act("chat_fetch", {
+            p_conversation: id,
+            p_before: before,
+            p_limit: 50,
+          });
+          alive(ep);
+          const got = (Array.isArray(r.messages) ? r.messages : []).filter(
+            (m) => validRow(m) && m.seq < before,
+          );
+          if (got.length) await ChatStore.messages.putAll(id, got);
+          if (got.length) changed(id);
+          return { more: !!r.more };
+        }
+
+        // CHAT_NOT_MEMBER: deleted by the other person, or one of us left.
+        // Its unsent messages fail as "This chat was deleted"; the next
+        // poll's ids remove it with everything in it.
+        async function deleted(id) {
+          const c = convs.get(id);
+          if (c && !c.deleted) {
+            c.deleted = true;
+            await ChatStore.conversations.put(c);
+          }
+          for (const o of await ChatStore.outbox.all()) {
+            if (o.conv === id && o.state !== "failed") {
+              await ChatStore.outbox.put({
+                ...o,
+                state: "failed",
+                reason: "CHAT_NOT_MEMBER",
+              });
+            }
+          }
+          need.delete(id);
+          await recount();
+          changed(id);
+          requestPoll();
+        }
+
+        /* ── expiry on the server's clock (16.4) ── */
+
+        /* Deletes every message whose 24 hours have passed by the server's
+           clock, counts what is unread in what is left, and arms one timer
+           for the next expiry. Also on boot before anything is shown, and
+           whenever the page comes back, because timers do not fire in a
+           frozen or sleeping tab. */
+        async function sweep() {
+          if (!storeOpen) return false;
+          const cutoff = now() - ttl;
+          let next = Infinity;
+          const unread = new Map();
+          const gone = await ChatStore.tx(
+            ["messages"],
+            "readwrite",
+            async (t) => {
+              const out = [];
+              for (const m of await t.all("messages")) {
+                if (m.at_ms <= cutoff) {
+                  await t.del("messages", [m.conv, m.seq]);
+                  out.push(m.id);
+                  continue;
+                }
+                next = Math.min(next, m.at_ms);
+                const c = convs.get(m.conv);
+                if (c && !m.mine && m.seq > (c.read || 0)) {
+                  unread.set(m.conv, (unread.get(m.conv) || 0) + 1);
+                }
+              }
+              return out;
+            },
+          );
+          for (const id of gone) plain.delete(id);
+          let moved = gone.length > 0;
+          for (const c of convs.values()) {
+            const n = unread.get(c.id) || 0;
+            if (c.unreadLocal !== n) {
+              c.unreadLocal = n;
+              moved = true;
+            }
+          }
+          later(
+            "expiry",
+            next === Infinity ? null : next + ttl - now() + 25,
+            showSweep,
+          );
+          return moved;
+        }
+        function showSweep() {
+          sweep()
+            .then((moved) => {
+              if (moved) changed();
+            })
+            .catch(quiet);
+        }
+
+        /* ── keys: mine, theirs, pins (12.5, 12.6) ── */
+
+        /* Every (peer, version) -> public key seen is pinned on first sight.
+           A different key for a pinned version is never legitimate: alarm,
+           and sending to them stops until the codes are compared. A new
+           version is a key change worth a line in the conversation. */
+        async function pin(peerId, list) {
+          const p = peers.get(peerId);
+          if (!p) return;
+          let dirty = false;
+          for (const k of Array.isArray(list) ? list : []) {
+            const v = Number(k && k.version);
+            const pk = k && k.public_key;
+            if (!Number.isInteger(v) || v < 1 || typeof pk !== "string")
+              continue;
+            if (p.pins[v] === undefined) {
+              noteVersion(p, v);
+              p.pins = { ...p.pins, [v]: pk };
+              dirty = true;
+            } else if (
+              p.pins[v] !== pk &&
+              !(p.alarm && p.alarm.v === v && p.alarm.pk === pk)
+            ) {
+              p.alarm = { v, pk };
+              dirty = true;
+            }
+            if (v > (p.key_version || 0)) {
+              p.key_version = v;
+              dirty = true;
+            }
+          }
+          if (dirty) {
+            await ChatStore.peers.put(p);
+            changed();
+          }
+        }
+
+        // A neutral line in the conversation: their key changed (12.6).
+        function keyLine(p, v) {
+          if ((p.lines || []).some((l) => l.v === v)) return;
+          p.lines = [...(p.lines || []), { v, at_ms: now() }];
+        }
+        // A version seen anywhere: a line if it is newer than any known one.
+        function noteVersion(p, v) {
+          const known = Math.max(maxPin(p), p.key_version || 0);
+          if (known && v > known) keyLine(p, v);
+          p.key_version = Math.max(p.key_version || 0, v);
+        }
+
+        // chat_keys for a peer, once at a time and not more than every 10
+        // seconds unless forced (a decrypt that needs a key asks again on
+        // the next poll, 12.7).
+        function refreshPeerKeys(peerId, force) {
+          const f = keyFetches.get(peerId);
+          if (f && f.p) return f.p;
+          if (f && !force && Date.now() - f.at < 10000)
+            return Promise.resolve();
+          const ep = epoch;
+          const rec = { at: Date.now(), p: null };
+          rec.p = ChatNet.call("chat_keys", { p_user: peerId })
+            .then((list) => {
+              alive(ep);
+              return pin(peerId, list);
+            })
+            .catch((e) => {
+              if (codeOf(e) === STOPPED) throw e;
+            });
+          const done = () => {
+            rec.p = null;
+          };
+          rec.p.then(done, done);
+          keyFetches.set(peerId, rec);
+          return rec.p;
+        }
+
+        // The pair key for a message, whichever side sent it (12.3).
+        async function pairFor(m) {
+          const mine = m.sender === uid;
+          const myKv = mine ? m.skv : m.rkv;
+          const peerId = mine ? m.recipient : m.sender;
+          const peerKv = mine ? m.rkv : m.skv;
+          const k = keys.get(myKv);
+          if (!k) throw err("CHAT_NO_KEY");
+          let p = peers.get(peerId);
+          let pk = p && p.pins[peerKv];
+          if (!pk) {
+            await refreshPeerKeys(peerId);
+            p = peers.get(peerId);
+            pk = p && p.pins[peerKv];
+          }
+          if (!pk) throw err("CHAT_KEY_UNAVAILABLE");
+          const id = k.pk + "|" + pk;
+          let pair = pairs.get(id);
+          if (!pair) {
+            pair = await ChatCrypto.pairKey(
+              k.privateKey,
+              await ChatCrypto.importPublic(pk),
+            );
+            pairs.set(id, pair);
+          }
+          return pair;
+        }
+
+        function lruGet(id) {
+          const v = plain.get(id);
+          if (v) {
+            plain.delete(id);
+            plain.set(id, v);
+          }
+          return v;
+        }
+        function lruSet(id, v) {
+          plain.delete(id);
+          plain.set(id, v);
+          while (plain.size > LRU_MAX) plain.delete(plain.keys().next().value);
+        }
+
+        /* A message's text, or which of the placeholders of 12.7 stands in
+           for it. Only outcomes that cannot change are cached: a missing
+           key of mine (locked) or of theirs (not fetched yet) is tried
+           again next time. */
+        async function textOf(meta, box, conv, atMs) {
+          const hit = lruGet(meta.id);
+          if (hit) return hit.r;
+          let out;
+          try {
+            const raw = await ChatCrypto.open(await pairFor(meta), meta, box);
+            const text = ChatText.clean(raw);
+            out = text ? { text } : { placeholder: "empty" };
+          } catch (e) {
+            const code = codeOf(e);
+            if (code === STOPPED) throw e;
+            if (code === "CHAT_NO_KEY") return { placeholder: "key" };
+            if (code === "CHAT_KEY_UNAVAILABLE" || e.transient) {
+              return { placeholder: "unavailable" };
+            }
+            decryptFailures++;
+            out = { placeholder: "failed" };
+          }
+          lruSet(meta.id, { r: out, conv, at_ms: atMs });
+          return out;
+        }
+
+        /* ── reading ── */
+
+        /* One conversation as the interface draws it, oldest first:
+           messages (text or a placeholder), "may be missing" dividers
+           between live messages only, key-change lines, and this device's
+           unsent messages at the end. */
+        async function messages(id) {
+          const c = convs.get(id);
+          if (!c || !uid) return [];
+          const ep = epoch;
+          const cutoff = now() - ttl;
+          const rows = (await ChatStore.messages.inConversation(id))
+            .filter((r) => r.at_ms > cutoff)
+            .sort((a, b) => a.seq - b.seq);
+          alive(ep);
+          const out = [];
+          const seen = new Set();
+          const p = peers.get(c.peer_id);
+          const lines = [...((p && p.lines) || [])].sort(
+            (a, b) => a.at_ms - b.at_ms,
+          );
+          let prev = null;
+          for (const r of rows) {
+            if (seen.has(r.id)) continue;
+            seen.add(r.id);
+            while (lines.length && lines[0].at_ms <= r.at_ms) {
+              out.push({ kind: "key", ...lines.shift() });
+            }
+            if (prev && r.seq > prev.seq + 1) {
+              out.push({ kind: "gap", after: prev.seq, before: r.seq });
+            }
+            const meta = {
+              conv: id,
+              id: r.id,
+              sender: r.mine ? uid : c.peer_id,
+              skv: r.skv,
+              recipient: r.mine ? c.peer_id : uid,
+              rkv: r.rkv,
+            };
+            const t = await textOf(meta, r, id, r.at_ms);
+            alive(ep);
+            out.push({
+              kind: "message",
+              id: r.id,
+              seq: r.seq,
+              mine: !!r.mine,
+              at_ms: r.at_ms,
+              expires_ms: r.at_ms + ttl,
+              ...t,
+            });
+            prev = r;
+          }
+          for (const l of lines) out.push({ kind: "key", ...l });
+          const box = (await ChatStore.outbox.all())
+            .filter((o) => o.conv === id && !seen.has(o.id))
+            .sort((a, b) => a.createdAt - b.createdAt);
+          for (const o of box) {
+            const t = await textOf(o, o, id, null);
+            alive(ep);
+            out.push({
+              kind: "outbox",
+              id: o.id,
+              state: o.id === sendingId ? "sending" : o.state,
+              reason: o.reason || null,
+              created_ms: o.createdAt,
+              ...t,
+            });
+          }
+          return out;
+        }
+
+        function conversations() {
+          return [...convs.values()]
+            .map((c) => {
+              const p = peers.get(c.peer_id) || {};
+              return {
+                id: c.id,
+                peer_id: c.peer_id,
+                peer: {
+                  state: p.state || (c.peer && c.peer.state) || "gone",
+                  username: p.username || null,
+                },
+                last_seq: c.last_seq || 0,
+                last_ms: c.last_ms || null,
+                read: c.read || 0,
+                unread: unreadOf(c),
+                alarm: !!p.alarm,
+                deleted: !!c.deleted,
+                draft: c.draft || "",
+              };
+            })
+            .sort((a, b) => (b.last_ms || 0) - (a.last_ms || 0));
+        }
+
+        /* Read markers (16.8): only forward, at most one call a second per
+           conversation, the last asked-for position winning. The count
+           drops here at once. */
+        function markRead(id, seq) {
+          const c = convs.get(id);
+          seq = Math.min(Number(seq) || 0, (c && c.last_seq) || 0);
+          if (!c || !(seq > (c.read || 0))) return;
+          c.read = seq;
+          if (seq >= (c.last_seq || 0)) {
+            c.unreadLocal = 0;
+            c.unread = 0;
+          }
+          ChatStore.conversations.put(c).catch(quiet);
+          emit("changed", id);
+          sweep()
+            .then(() => changed(id))
+            .catch(quiet);
+          const r = reads.get(id) || { want: 0, sentAt: 0, timer: null };
+          r.want = Math.max(r.want, seq);
+          reads.set(id, r);
+          if (r.timer) return;
+          r.timer = setTimeout(
+            () => {
+              r.timer = null;
+              sendRead(id, r);
+            },
+            Math.max(0, r.sentAt + READ_MS - Date.now()),
+          );
+        }
+        async function sendRead(id, r) {
+          const ep = epoch;
+          const seq = r.want;
+          r.sentAt = Date.now();
+          try {
+            const res = await ChatNet.call("chat_mark_read", {
+              p_conversation: id,
+              p_seq: seq,
+            });
+            alive(ep);
+            const c = convs.get(id);
+            if (c && Number(res && res.read) > (c.read || 0)) {
+              c.read = Number(res.read);
+              await ChatStore.conversations.put(c);
+            }
+          } catch (e) {
+            if (codeOf(e) === STOPPED) return;
+            if (e.code === "CHAT_NOT_MEMBER") return deleted(id).catch(quiet);
+            if (e.code === "CHAT_DISABLED") return disable();
+          }
+        }
+
+        /* ── sending (16.5) ── */
+
+        async function send(id, raw) {
+          const ep = epoch;
+          const { text, empty, tooLong } = ChatText.check(String(raw || ""));
+          if (empty) throw err("CHAT_EMPTY");
+          if (tooLong) throw err("CHAT_TOO_LONG");
+          if (st !== "ready" || !me) {
+            throw err(st === "locked" ? "CHAT_LOCKED" : "CHAT_OFF");
+          }
+          const c = convs.get(id);
+          if (!c || c.deleted) throw err("CHAT_NOT_MEMBER");
+          let p = peers.get(c.peer_id);
+          if (p && p.alarm) throw err("CHAT_KEY_ALARM");
+          let rkv = p && (p.key_version || maxPin(p));
+          if (!rkv || !p.pins[rkv]) {
+            await refreshPeerKeys(c.peer_id, true);
+            alive(ep);
+            p = peers.get(c.peer_id);
+            rkv = p && (p.key_version || maxPin(p));
+          }
+          if (p && p.alarm) throw err("CHAT_KEY_ALARM");
+          if (!rkv || !p.pins[rkv]) throw err("CHAT_PEER_UNAVAILABLE");
+          const m = {
+            conv: id,
+            id: crypto.randomUUID(),
+            sender: uid,
+            skv: me.key_version,
+            recipient: c.peer_id,
+            rkv,
+          };
+          const box = await ChatCrypto.seal(await pairFor(m), m, text);
+          alive(ep);
+          await ChatStore.outbox.put({
+            ...m,
+            ...box,
+            state: "queued",
+            attempts: 0,
+            createdAt: Date.now(),
+          });
+          lruSet(m.id, { r: { text }, conv: id, at_ms: null });
+          outboxSize++;
+          changed(id);
+          flushOutbox();
+          return m.id;
+        }
+
+        // One flush at a time across every tab (the Web Lock), and one
+        // more after it when asked for during it.
+        function flushOutbox() {
+          if (!uid) return Promise.resolve();
+          if (flushing) {
+            flushAgain = true;
+            return flushing;
+          }
+          const ep = epoch;
+          const run = () => flushPass(ep);
+          const p = (
+            navigator.locks && navigator.locks.request
+              ? navigator.locks.request("nodrift_chat_outbox", run)
+              : run()
+          )
+            .catch(quiet)
+            .then(() => {
+              if (flushing !== p) return;
+              flushing = null;
+              if (flushAgain) {
+                flushAgain = false;
+                flushOutbox();
+              }
+            });
+          flushing = p;
+          return p;
+        }
+
+        async function flushPass(ep) {
+          if (ep !== epoch || st !== "ready") return;
+          /* A rate limit holds every item, whatever asked for this pass (a
+             poll, a new message, coming back online). */
+          const hold = Math.min(holdUntil - Date.now(), 60 * MIN);
+          if (hold > 0) {
+            later("flush", hold, flushOutbox);
+            return;
+          }
+          later("flush", null);
+          let sent = 0;
+          const items = await ChatStore.outbox.queuedInOrder();
+          for (let i = 0; i < items.length; i++) {
+            alive(ep);
+            if (st !== "ready") break;
+            let item = await ChatStore.outbox.get(items[i].id);
+            if (!item || item.state !== "queued") continue;
+            const c = convs.get(item.conv);
+            if (c && c.deleted) {
+              await failItem(item, "CHAT_NOT_MEMBER");
+              continue;
+            }
+            const res = await sendOne(item, ep);
+            if (res === "sent") sent++;
+            if (res === "stop") break;
+          }
+          alive(ep);
+          await recount();
+          changed();
+          if (sent) requestPoll();
+        }
+
+        async function sendOne(item, ep) {
+          for (let attempt = 0; attempt < 4; attempt++) {
+            try {
+              item = await upToDate(item, ep);
+            } catch (e) {
+              if (codeOf(e) === STOPPED) throw e;
+              await failItem(item, codeOf(e));
+              return "next";
+            }
+            sendingId = item.id;
+            emit("changed", item.conv);
+            try {
+              const r = await ChatNet.call("chat_send", {
+                p_id: item.id,
+                p_conversation: item.conv,
+                p_sender_key_version: item.skv,
+                p_recipient_key_version: item.rkv,
+                p_iv: item.iv,
+                p_ct: item.ct,
+              });
+              alive(ep);
+              // Same id, now with a seq; its 24 hours run from at_ms.
+              await ChatStore.promoteToMessage(item, r.seq, r.at_ms);
+              const c = convs.get(item.conv);
+              if (c) {
+                c.last_seq = Math.max(c.last_seq || 0, r.seq);
+                c.last_ms = Math.max(c.last_ms || 0, r.at_ms);
+                c.read = Math.max(c.read || 0, r.seq);
+                await ChatStore.conversations.put(c);
+              }
+              failures = 0;
+              setOffline(false);
+              return "sent";
+            } catch (e) {
+              alive(ep);
+              const next = await sendFailed(item, e, ep);
+              if (next === "retry") {
+                item = (await ChatStore.outbox.get(item.id)) || item;
+                continue;
+              }
+              return next;
+            } finally {
+              sendingId = null;
+            }
+          }
+          return "next";
+        }
+
+        /* What each answer from chat_send means for the item and for the
+           rest of the pass (the code table of section 9). */
+        async function sendFailed(item, e, ep) {
+          const code = e.code;
+          if (code === "CHAT_STALE_RECIPIENT_KEY") {
+            const v = Number(e.detail);
+            const p = peers.get(item.recipient);
+            if (p && v > (p.key_version || 0)) {
+              noteVersion(p, v);
+              await ChatStore.peers.put(p);
+            }
+            if (!(v > item.rkv)) return failItem(item, code);
+            await refreshPeerKeys(item.recipient, true);
+            alive(ep);
+            const q = peers.get(item.recipient);
+            if (q && q.alarm) return failItem(item, "CHAT_KEY_ALARM");
+            if (!q || !q.pins[v])
+              return failItem(item, "CHAT_PEER_UNAVAILABLE");
+            await reseal(item, { rkv: v });
+            return "retry";
+          }
+          if (code === "CHAT_STALE_SENDER_KEY") {
+            const v = Number(e.detail);
+            if (v > item.skv && keys.has(v)) {
+              await reseal(item, { skv: v });
+              return "retry";
+            }
+            // Another device renewed the key: one password, then on.
+            if (me && v > (me.key_version || 0)) me = { ...me, key_version: v };
+            setState("locked");
+            return "stop";
+          }
+          if (e.transient) {
+            await ChatStore.outbox.put({
+              ...item,
+              attempts: (item.attempts || 0) + 1,
+            });
+            failures++;
+            setOffline(true);
+            later("flush", backoff(), flushOutbox);
+            return "stop";
+          }
+          if (code === "CHAT_RATE_LIMITED") {
+            if (e.detail === "send_day") notice("send_day");
+            const wait = e.detail === "send_day" ? 60 * MIN : MIN;
+            holdUntil = Date.now() + wait;
+            later("flush", wait, flushOutbox);
+            return "stop";
+          }
+          if (code === "CHAT_SENDER_HIDDEN") {
+            notice("hidden");
+            return "stop";
+          }
+          if (code === "CHAT_DISABLED") {
+            disable();
+            return "stop";
+          }
+          if (code === "CHAT_NOT_SIGNED_IN") return "stop";
+          if (code === "CHAT_NOT_SET_UP") {
+            bootstrap().catch(quiet);
+            return "stop";
+          }
+          if (code === "CHAT_NOT_MEMBER") {
+            await deleted(item.conv);
+            return "next";
+          }
+          if (
+            code === "CHAT_PEER_UNAVAILABLE" ||
+            code === "CHAT_PEER_BLOCKED"
+          ) {
+            await failItem(item, code);
+            requestPoll();
+            return "next";
+          }
+          // CHAT_BAD_REQUEST and the like: a bug, never retried by itself.
+          quiet(e);
+          return failItem(item, code || "CHAT_BAD_REQUEST");
+        }
+
+        async function failItem(item, reason) {
+          await ChatStore.outbox.put({ ...item, state: "failed", reason });
+          return "next";
+        }
+
+        /* The same text, sealed again under other key versions, with the
+           same id: the old pair key opens it (the peer's old public key is
+           still pinned here even after the server has dropped it). */
+        async function reseal(item, change) {
+          const text = await ChatCrypto.open(await pairFor(item), item, item);
+          const next = { ...item, ...change };
+          const box = await ChatCrypto.seal(await pairFor(next), next, text);
+          const out = { ...next, ...box };
+          await ChatStore.outbox.put(out);
+          return out;
+        }
+        // Before sending: the newest key versions this device knows of.
+        async function upToDate(item, ep) {
+          const p = peers.get(item.recipient);
+          if (p && p.alarm) throw err("CHAT_KEY_ALARM");
+          const change = {};
+          const mine = me && me.key_version;
+          if (mine > item.skv && keys.has(mine)) change.skv = mine;
+          const theirs = p && p.key_version;
+          if (theirs > item.rkv && p.pins[theirs]) change.rkv = theirs;
+          if (!Object.keys(change).length) return item;
+          const out = await reseal(item, change);
+          alive(ep);
+          return out;
+        }
+
+        async function retry(id) {
+          const o = await ChatStore.outbox.get(id);
+          if (!o || o.state !== "failed") return;
+          await ChatStore.outbox.put({
+            ...o,
+            state: "queued",
+            reason: null,
+            attempts: 0,
+          });
+          await recount();
+          changed(o.conv);
+          flushOutbox();
+        }
+        async function discard(id) {
+          const o = await ChatStore.outbox.get(id);
+          if (!o) return;
+          await ChatStore.outbox.del(id);
+          plain.delete(id);
+          await recount();
+          changed(o.conv);
+        }
+
+        /* ── the password: setup, unlock, renewals (12.4, 12.5) ── */
+
+        function hold(pw, kind) {
+          if (typeof pw !== "string" || !pw) return;
+          held = { pw, kind, uid: SyncNet.userId };
+          clearTimeout(heldTimer);
+          heldTimer = setTimeout(() => {
+            held = null;
+          }, HOLD_MS);
+        }
+        function takeHeld() {
+          const h = held;
+          held = null;
+          clearTimeout(heldTimer);
+          return h && h.uid === uid ? h : null;
+        }
+        // Uses the held password once the profile is known, then drops it.
+        function useHeld() {
+          if (!held || !me || !uid) return;
+          if (held.kind === "changed") {
+            const h = takeHeld();
+            if (h) rotateWith(h.pw, "reset").catch(quiet);
+            return;
+          }
+          if (st === "locked") {
+            const h = takeHeld();
+            // Auth has just accepted it: a box it does not open is stale.
+            if (h) unlockWith(h.pw, true).catch(quiet);
+            return;
+          }
+          if (st === "ready") takeHeld();
+        }
+
+        function passwordReady(pw) {
+          hold(pw, "signin");
+          useHeld();
+        }
+        function passwordChanged(pw) {
+          hold(pw, "changed");
+          useHeld();
+        }
+
+        /* The unlock prompt. A box the password does not open is either a
+           typo or stale: Auth decides (12.4). Repeated typos wait 1, 2, 4
+           ... up to 30 seconds. */
+        async function unlock(pw) {
+          if (st !== "locked") return st === "ready";
+          const wait = unlockAt - Date.now();
+          if (wait > 0) throw err("CHAT_WAIT", wait);
+          try {
+            await unlockWith(String(pw || ""), false);
+            return true;
+          } catch (e) {
+            if (e.code === "CHAT_WRONG_PASSWORD") {
+              unlockFails++;
+              const ms = Math.min(30000, 1000 * 2 ** (unlockFails - 1));
+              unlockAt = Date.now() + ms;
+              e.detail = ms;
+            }
+            throw e;
+          }
+        }
+
+        async function unlockWith(pw, trusted) {
+          const ep = epoch;
+          const back = await act("chat_get_backup", {});
+          alive(ep);
+          let bundle;
+          try {
+            bundle = await ChatCrypto.openBundle(
+              back.password_box,
+              uid,
+              back.key_version,
+              pw,
+            );
+          } catch (e) {
+            alive(ep);
+            if (codeOf(e) !== "CHAT_WRONG_PASSWORD") throw err(codeOf(e));
+            if (!trusted) {
+              let right;
+              try {
+                right = await SyncNet.verifyPassword(pw);
+              } catch (x) {
+                alive(ep);
+                throw err("CHAT_NETWORK", null, true);
+              }
+              alive(ep);
+              if (!right) throw err("CHAT_WRONG_PASSWORD");
+            }
+            // The password is right and the box is not under it.
+            await rotateWith(pw, "stale");
+            return;
+          }
+          const server = await act("chat_keys", { p_user: uid });
+          alive(ep);
+          const spk = new Map(
+            server.map((k) => [Number(k.version), k.public_key]),
+          );
+          for (const k of bundle.keys || []) {
+            if (!Number.isInteger(k.kv) || typeof k.pk !== "string") continue;
+            if (spk.has(k.kv) && spk.get(k.kv) !== k.pk) continue;
+            const privateKey = await ChatCrypto.importPrivate(k.sk);
+            alive(ep);
+            const rec = { kv: k.kv, privateKey, pk: k.pk };
+            await ChatStore.keys.put(rec);
+            keys.set(k.kv, rec);
+          }
+          bundle = null;
+          await dropMismatched(server);
+          afterKeys();
+        }
+
+        function afterKeys() {
+          unlockFails = 0;
+          unlockAt = 0;
+          const cur = me && me.key_version;
+          setState(cur && keys.has(cur) ? "ready" : "locked");
+          changed();
+          if (st === "ready") {
+            flushOutbox();
+            requestPoll();
+          }
+        }
+
+        /* A new key, and a backup holding only it under the given password
+           (after a reset on this device, or a fresh start when the box is
+           stale). The version is chosen before sealing because the box
+           names it; if another device renewed at the same moment the
+           numbers disagree and it is done once more. */
+        async function rotateWith(pw, kind) {
+          const ep = epoch;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const list = await act("chat_keys", { p_user: uid });
+            alive(ep);
+            const kv =
+              Math.max(
+                (me && me.key_version) || 0,
+                ...list.map((k) => Number(k.version) || 0),
+              ) + 1;
+            const id = await ChatCrypto.generateIdentity();
+            const box = await ChatCrypto.sealBundle(
+              {
+                v: 1,
+                suite: ChatCrypto.SUITE,
+                user: uid,
+                keys: [{ kv, pk: id.publicKey, sk: id.pkcs8 }],
+              },
+              uid,
+              kv,
+              pw,
+            );
+            alive(ep);
+            let b;
+            try {
+              b = await act("chat_rotate_key", {
+                p_public_key: id.publicKey,
+                p_password_box: box,
+              });
+            } catch (e) {
+              if (
+                e.code === "CHAT_RATE_LIMITED" ||
+                e.code === "CHAT_TOO_MANY_KEYS"
+              ) {
+                notice("rotate_limit");
+              }
+              throw e;
+            }
+            alive(ep);
+            // The answer is computed in the same transaction: its version
+            // is the one our key landed as.
+            const got = b && b.profile && b.profile.key_version;
+            if (Number.isInteger(got)) {
+              const rec = {
+                kv: got,
+                privateKey: id.privateKey,
+                pk: id.publicKey,
+              };
+              await ChatStore.keys.put(rec);
+              keys.set(got, rec);
+            }
+            await applyBoot(b, ep, false);
+            if (got === kv) break;
+          }
+          if (kind === "stale") notice("renewed");
+          afterKeys();
+        }
+
+        /* Onboarding: the password is checked with Auth before anything is
+           sealed, so a typo can never lock a new backup. A retry after a
+           lost answer sends the same key and box, which chat_setup treats
+           as the same setup. */
+        async function setup(opts) {
+          const ep = epoch;
+          const o = opts || {};
+          if (st !== "not_set_up") throw err("CHAT_ALREADY_SET_UP");
+          const name = String(o.username || "");
+          let right;
+          try {
+            right = await SyncNet.verifyPassword(String(o.password || ""));
+          } catch (e) {
+            alive(ep);
+            throw err("CHAT_NETWORK", null, true);
+          }
+          alive(ep);
+          if (!right) throw err("CHAT_WRONG_PASSWORD");
+          let d = setupDraft;
+          if (!d || d.name !== name || d.uid !== uid) {
+            const id = await ChatCrypto.generateIdentity();
+            const box = await ChatCrypto.sealBundle(
+              {
+                v: 1,
+                suite: ChatCrypto.SUITE,
+                user: uid,
+                keys: [{ kv: 1, pk: id.publicKey, sk: id.pkcs8 }],
+              },
+              uid,
+              1,
+              o.password,
+            );
+            alive(ep);
+            d = setupDraft = { name, uid, id, box };
+          }
+          let b;
+          try {
+            b = await act("chat_setup", {
+              p_username: name,
+              p_visible: o.visible !== false,
+              p_public_key: d.id.publicKey,
+              p_password_box: d.box,
+            });
+          } catch (e) {
+            if (e.code === "CHAT_ALREADY_SET_UP") {
+              setupDraft = null;
+              bootstrap().catch(quiet);
+            }
+            throw e;
+          }
+          alive(ep);
+          setupDraft = null;
+          const rec = {
+            kv: 1,
+            privateKey: d.id.privateKey,
+            pk: d.id.publicKey,
+          };
+          await ChatStore.keys.put(rec);
+          keys.set(1, rec);
+          await applyBoot(b, ep, false);
+          changed();
+          requestPoll();
+          return true;
+        }
+
+        /* ── everything else the interface asks for ── */
+
+        // A call made on the person's behalf; codes that change the state
+        // change it here as well as reaching the caller.
+        async function act(name, args) {
+          try {
+            return await ChatNet.call(name, args);
+          } catch (e) {
+            if (e.code === "CHAT_DISABLED") disable();
+            else if (e.code === "CHAT_NOT_SET_UP") bootstrap().catch(quiet);
+            else if (e.code === "CHAT_STALE_SENDER_KEY") setState("locked");
+            throw e;
+          }
+        }
+
+        async function openDirect(peerId) {
+          const ep = epoch;
+          const r = await act("chat_open_direct", { p_peer: peerId });
+          alive(ep);
+          /* One conversation per pair: any other one held here with this
+             person is gone, and so are its pins (they may have left and
+             come back with new keys). */
+          for (const c of [...convs.values()]) {
+            if (c.peer_id === peerId && c.id !== r.conversation_id) {
+              await dropLocal(c.id);
+            }
+          }
+          const old = convs.get(r.conversation_id);
+          const last = Number(r.last_seq) || 0;
+          const c = {
+            lastFetchedSeq: 0,
+            draft: "",
+            read: last,
+            unread: 0,
+            last_ms: null,
+            ...old,
+            id: r.conversation_id,
+            peer_id: peerId,
+            peer: r.peer || { state: "gone" },
+            last_seq: Math.max(last, (old && old.last_seq) || 0),
+            deleted: false,
+            localAt: Date.now(),
+          };
+          const pv = r.peer || {};
+          const p = {
+            id: peerId,
+            pins: {},
+            lines: [],
+            alarm: null,
+            ...peers.get(peerId),
+            state: pv.state || "gone",
+            username: typeof pv.username === "string" ? pv.username : null,
+          };
+          if (Number.isInteger(pv.key_version)) noteVersion(p, pv.key_version);
+          convs.set(c.id, c);
+          peers.set(peerId, p);
+          await ChatStore.tx(
+            ["conversations", "peers"],
+            "readwrite",
+            async (t) => {
+              await t.put("conversations", c);
+              await t.put("peers", p);
+            },
+          );
+          if (Number.isInteger(pv.key_version) && r.peer_public_key) {
+            await pin(peerId, [
+              { version: pv.key_version, public_key: r.peer_public_key },
+            ]);
+          }
+          if (c.last_seq > (c.lastFetchedSeq || 0)) need.add(c.id);
+          changed(c.id);
+          requestPoll();
+          return c.id;
+        }
+
+        async function deleteConversation(id) {
+          const ep = epoch;
+          try {
+            await act("chat_delete_conversation", { p_conversation: id });
+          } catch (e) {
+            if (e.code !== "CHAT_NOT_MEMBER") throw e;
+          }
+          alive(ep);
+          await dropLocal(id);
+          await recount();
+          changed(id);
+          requestPoll();
+        }
+
+        async function afterProfile(b) {
+          const ep = epoch;
+          alive(ep);
+          await applyBoot(b, ep, false);
+          changed();
+        }
+        async function setVisibility(visible) {
+          const b = await act("chat_set_visibility", { p_visible: !!visible });
+          await afterProfile(b);
+          if (visible) {
+            notices = notices.filter((n) => n.type !== "hidden");
+            emit("notice");
+            flushOutbox();
+          }
+          requestPoll();
+        }
+        async function setUsername(name) {
+          const b = await act("chat_set_username", {
+            p_username: String(name),
+          });
+          await afterProfile(b);
+        }
+        async function leave() {
+          const ep = epoch;
+          await act("chat_leave", {});
+          alive(ep);
+          await applyBoot({ profile: null, limits: boot && boot.limits }, ep);
+          changed();
+        }
+        async function block(userId) {
+          const r = await act("chat_block", { p_user: userId });
+          requestPoll();
+          return r;
+        }
+        async function unblock(userId) {
+          const r = await act("chat_unblock", { p_user: userId });
+          requestPoll();
+          return r;
+        }
+
+        // The 60 digits both people compare (12.6), from the keys pinned
+        // here: the current one of each.
+        async function safetyCode(id) {
+          const c = convs.get(id);
+          const p = c && peers.get(c.peer_id);
+          const mine = me && keys.get(me.key_version);
+          const v = p && (p.alarm ? p.alarm.v : p.key_version || maxPin(p));
+          const theirs = p && (p.alarm ? p.alarm.pk : p.pins[v]);
+          if (!mine || !theirs) return null;
+          return ChatCrypto.safetyCode(uid, mine.pk, c.peer_id, theirs);
+        }
+        // After comparing codes: the new key becomes the pinned one.
+        async function acceptKey(id) {
+          const c = convs.get(id);
+          const p = c && peers.get(c.peer_id);
+          if (!p || !p.alarm) return;
+          p.pins = { ...p.pins, [p.alarm.v]: p.alarm.pk };
+          p.alarm = null;
+          await ChatStore.peers.put(p);
+          changed(id);
+        }
+
+        async function setDraft(id, text) {
+          const c = convs.get(id);
+          if (!c) return;
+          c.draft = String(text || "");
+          await ChatStore.conversations.put(c);
+        }
+
+        /* ── the page and the other tabs ── */
+
+        function watchLeader() {
+          if (!uid) return;
+          later("leader", LEADER_MS, watchLeader);
+          const was = leader;
+          leader = isLeader();
+          if (leader === was) return;
+          if (leader) {
+            // The tab that polled went away: this one polls at once.
+            requestPoll();
+            flushOutbox();
+          } else {
+            later("poll", null);
+            later("gap", null);
+          }
+        }
+
+        async function onTabMessage(ev) {
+          const d = ev && ev.data;
+          if (!d || !uid || d.uid !== uid) return;
+          const ep = epoch;
+          try {
+            if (d.type === "chat:wiped") {
+              stop();
+              st = SyncNet.signedIn ? "disabled" : "signed_out";
+              emit("state");
+              return;
+            }
+            if (!storeOpen) {
+              if (d.type !== "chat:state" || d.state === "disabled") return;
+              await openStore(ep);
+            }
+            await load(ep, true);
+            if (d.type === "chat:state" && typeof d.state === "string") {
+              if (st !== d.state) {
+                st = d.state;
+                why = d.state === "disabled" ? "off" : null;
+                emit("state");
+                schedule();
+              }
+            }
+            emit("changed");
+          } catch (e) {
+            quiet(e);
+          }
+        }
+
+        // Another tab deleted or upgraded the database: open it again,
+        // with the owner check, and read what is there.
+        ChatStore.onClose(() => {
+          if (!uid || !storeOpen) return;
+          const ep = epoch;
+          storeOpen = false;
+          setTimeout(() => {
+            if (ep !== epoch || !SyncNet.signedIn) return;
+            openStore(ep)
+              .then(() => load(ep, true))
+              .then(() => {
+                if (me) setState(keys.has(me.key_version) ? "ready" : "locked");
+                changed();
+                requestPoll();
+              })
+              .catch(quiet);
+          }, 300);
+        });
+
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) {
+            hiddenAt = Date.now();
+            schedule();
+            return;
+          }
+          const away = hiddenAt ? Date.now() - hiddenAt : 0;
+          hiddenAt = null;
+          if (!uid) return;
+          watchLeader();
+          if (st === "disabled") {
+            if (why === "off" && Date.now() - lastBootAt > OFF_VISIBLE_MS) {
+              bootstrap().catch(quiet);
+            }
+            return;
+          }
+          showSweep();
+          if (away > RECHECK_MS) bootstrap().catch(quiet);
+          else requestPoll();
+        });
+        window.addEventListener("pageshow", () => {
+          if (uid) showSweep();
+        });
+        window.addEventListener("focus", () => {
+          if (!uid || document.hidden) return;
+          requestPoll();
+          schedule();
+        });
+        window.addEventListener("blur", () => schedule());
+        window.addEventListener("online", () => {
+          if (!uid) return;
+          failures = 0;
+          if (why === "pending" || timers.boot) {
+            if (why !== "off") bootstrap().catch(quiet);
+            return;
+          }
+          requestPoll();
+          flushOutbox();
+        });
+
+        if (window.SyncNet) SyncNet.onChange(begin);
+        // Behind the first sync cycle at boot, not racing it.
+        Promise.all([
+          window.Sync && Sync.ready && Sync.ready.then ? Sync.ready : null,
+          whenLocalDataReady(),
+        ]).then(() => {
+          setTimeout(begin, 1000);
+        });
 
         /* From clearSession() and wipeThisDevice(), so every way out of a
            session (sign-out, erase, everywhere, account deletion, a refused
            refresh) is covered without each caller knowing about chat.
            Never rejects. */
         async function wipe() {
-          outboxSize = 0;
-          outboxFailed = 0;
-          decryptFailures = 0;
+          post("chat:wiped");
+          stop();
+          held = null;
+          clearTimeout(heldTimer);
+          parked = window.SyncNet && SyncNet.signedIn ? SyncNet.userId : null;
+          st = window.SyncNet && SyncNet.signedIn ? "disabled" : "signed_out";
+          emit("state");
           try {
             if (window.ChatLive) ChatLive.close();
           } catch (e) {}
@@ -35035,41 +36997,130 @@
           } catch (e) {}
         }
 
+        function diagnostics() {
+          const net = ChatNet.status();
+          let live = null;
+          try {
+            live =
+              window.ChatLive && ChatLive.status ? ChatLive.status() : null;
+          } catch (e) {}
+          return {
+            state: st,
+            store:
+              ChatStore.persistent === null
+                ? "not open"
+                : ChatStore.persistent
+                  ? "indexeddb"
+                  : "memory",
+            rung: (live && live.rung) || "none",
+            lastJoin: (live && live.lastJoin) || "never",
+            cursor,
+            conversations: convs.size,
+            outbox: outboxSize,
+            outboxFailed,
+            decryptFailures,
+            requestsLastHour: net.requestsLastHour,
+            lastError: net.lastError,
+            lastErrorAt: net.lastErrorAt,
+            clockOffsetMs: offset,
+            offline,
+            leader,
+            polls: cycles,
+            pollPending: !!(polling || trailing || timers.gap),
+            pollEveryMs: active() ? (failures ? retryMs : every()) : null,
+          };
+        }
+
         return {
           get state() {
-            return state();
+            return st;
           },
-          // The password, in memory only, right after Auth accepted it at
-          // sign-in or a reset (12.4). Nothing to do with it yet.
-          passwordReady() {},
-          passwordChanged() {},
+          get offline() {
+            return offline;
+          },
+          get why() {
+            return why;
+          },
+          get persistent() {
+            return ChatStore.persistent;
+          },
+          get me() {
+            return me ? { ...me } : null;
+          },
+          get limits() {
+            return boot ? { ...boot.limits } : null;
+          },
+          get notices() {
+            return notices.slice();
+          },
+          dismiss(type) {
+            notices = notices.filter((n) => n.type !== type);
+            emit("notice");
+          },
+          onChange(fn) {
+            listeners.add(fn);
+            return () => listeners.delete(fn);
+          },
+          serverNow: now,
+          passwordReady,
+          passwordChanged,
+          unlock,
+          setup,
+          checkUsername: (name) =>
+            act("chat_check_username", { p_username: String(name) }),
+          setUsername,
+          setVisibility,
+          leave,
+          directory: (prefix, after) =>
+            act("chat_directory", {
+              p_prefix: String(prefix || ""),
+              p_after: after || null,
+              p_limit: 30,
+            }),
+          openDirect,
+          conversations,
+          messages,
+          loadOlder,
+          send,
+          retry,
+          discard,
+          markRead,
+          setDraft,
+          deleteConversation,
+          block,
+          unblock,
+          blocks: () => act("chat_blocks", {}),
+          safetyCode,
+          acceptKey,
+          setView(v) {
+            view = {
+              conversation: (v && v.conversation) || null,
+              list: !!(v && v.list),
+            };
+            schedule();
+          },
+          // For ChatLive: a nudge carries only the inbox version.
+          nudge(v) {
+            if (!active()) return;
+            if (Number.isFinite(Number(v)) && Number(v) <= cursor) return;
+            if (
+              document.hidden &&
+              Date.now() - (hiddenAt || 0) > LIVE_HIDDEN_MS
+            ) {
+              return;
+            }
+            requestPoll();
+          },
+          liveChanged(joined) {
+            schedule();
+            if (joined) requestPoll();
+          },
+          refresh: () => (uid ? bootstrap() : Promise.resolve()),
           wipe,
           outboxCount: () => outboxSize,
           // For Copy diagnostics: counts and codes only, never names, ids,
           // text or passwords.
-          diagnostics() {
-            const net = ChatNet.status();
-            return {
-              state: state(),
-              store:
-                ChatStore.persistent === null
-                  ? "not open"
-                  : ChatStore.persistent
-                    ? "indexeddb"
-                    : "memory",
-              rung: "none",
-              lastJoin: "never",
-              cursor: 0,
-              conversations: 0,
-              outbox: outboxSize,
-              outboxFailed,
-              decryptFailures,
-              requestsLastHour: net.requestsLastHour,
-              lastError: net.lastError,
-              lastErrorAt: net.lastErrorAt,
-              clockOffsetMs: null,
-            };
-          },
+          diagnostics,
         };
       })();
       window.ChatStore = ChatStore;
