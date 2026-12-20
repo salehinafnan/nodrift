@@ -8,10 +8,13 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
     />
     <!-- manifest-src is added so the web app manifest can be inlined as a data: URI and the app can stay a single file. -->
-    <!-- connect-src is 'self' only: every Supabase call, the realtime
-         socket included, goes to /supabase on this origin and vercel.json
-         rewrites it to the project. The browser never talks to supabase.co,
-         which is what keeps the app working on networks that block it. -->
+    <!-- connect-src is 'self' plus one socket host. Every Supabase call
+         goes to /supabase on this origin and vercel.json rewrites it to the
+         project, which is what keeps the app working on networks that block
+         supabase.co. A WebSocket does not pass that rewrite, so chat's live
+         channel (ChatLive) falls back to the project's own wss:// host, and
+         to polling where that is blocked too. SyncLive's socket still asks
+         for /supabase only. -->
     <!-- base-uri, form-action and object-src do NOT inherit from default-src.
          Leaving them off is what made the CSP look tighter than it was:
          'unsafe-inline' is unavoidable here because the app is one inline
@@ -27,7 +30,7 @@
          vercel.json, which is the only place a header can be set. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self' data: https://fonts.gstatic.com; manifest-src 'self' data:;"
+      content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://dhvnnzzzsmfwwydyfupf.supabase.co; img-src 'self' data:; font-src 'self' data: https://fonts.gstatic.com; manifest-src 'self' data:;"
     />
     <title>nodrift</title>
 
@@ -36437,6 +36440,7 @@
           unlockFails = 0;
           unlockAt = 0;
           leader = false;
+          liveSync();
         }
 
         async function bootstrap(ep = epoch) {
@@ -36600,7 +36604,14 @@
           if (view.conversation || view.list) return EVERY.list;
           return EVERY.app;
         }
+        // The live channel follows the same conditions as the polls.
+        function liveSync() {
+          try {
+            if (window.ChatLive) ChatLive.sync();
+          } catch (e) {}
+        }
         function schedule() {
+          liveSync();
           if (!active()) {
             later("poll", null);
             later("gap", null);
@@ -38023,9 +38034,9 @@
             // The tab that polled went away: this one polls at once.
             requestPoll();
             flushOutbox();
+            liveSync();
           } else {
-            later("poll", null);
-            later("gap", null);
+            schedule();
           }
         }
 
@@ -38172,7 +38183,9 @@
                   ? "indexeddb"
                   : "memory",
             rung: (live && live.rung) || "none",
-            lastJoin: (live && live.lastJoin) || "never",
+            joined: !!(live && live.joined),
+            lastJoin: (live && live.lastJoin) || 0,
+            nudges: (live && live.nudges) || 0,
             cursor,
             conversations: convs.size,
             outbox: outboxSize,
@@ -38193,6 +38206,10 @@
         return {
           get state() {
             return st;
+          },
+          // ChatLive runs while this is true: leader tab, ready or locked.
+          get live() {
+            return active();
           },
           get offline() {
             return offline;
@@ -38290,6 +38307,434 @@
       window.ChatStore = ChatStore;
       window.ChatNet = ChatNet;
       window.ChatEngine = ChatEngine;
+
+      /* ── chat: live channel (§10) ──────────────────────────────────────
+         One private channel per account, chat:<user id>, on a socket of its
+         own: SyncLive and this can fail without touching each other. A nudge
+         carries only the inbox version and asks the engine for a poll; the
+         polls are what keep chat right, so a socket that never joins costs
+         speed and nothing else. Runs in the leader tab only, while chat is
+         ready or locked, and while the page is visible or was within the
+         last 5 minutes.
+
+         The ladder (D6): this origin's /supabase rewrite, then the project
+         directly, then none (polling). A rung that fails three times in a
+         row is skipped for 6 hours, remembered in localStorage. */
+      const ChatLive = (() => {
+        const HEARTBEAT_MS = 25000;
+        const HEARTBEAT_WAIT_MS = 10000;
+        const HIDDEN_MS = 5 * 60000;
+        const SKIP_AFTER = 3;
+        const SKIP_MS = 6 * 3600000;
+        const RATE_MS = 60000;
+        const STEPS = [1000, 2000, 5000, 10000];
+        const NONE_MS = 10 * 60000; // every rung failed: try again after
+        const STORE = "nodrift_chat_rungs";
+        const RUNGS = [
+          ["proxy", () => SUPABASE_URL.replace(/^http/, "ws")],
+          ["direct", () => "wss://dhvnnzzzsmfwwydyfupf.supabase.co"],
+        ];
+
+        let ws = null;
+        let rung = "none";
+        let topic = null;
+        let ref = 0;
+        let joinRef = null;
+        let beatRef = null;
+        let joined = false;
+        let everJoined = false; // on this socket
+        let renewed = false; // one rejoin after an expired token
+        let tokenSent = null;
+        let account = null;
+        let refused = null; // the account Realtime said no to
+        let drops = 0;
+        let refusals = 0;
+        let hiddenAt = document.hidden ? Date.now() : 0;
+        let inside = 0;
+        const tried = new Set(); // rungs that failed in this round
+        const timers = {};
+        const stats = { attempts: 0, joins: 0, lastJoin: 0, nudges: 0 };
+
+        function later(name, ms, fn) {
+          clearTimeout(timers[name]);
+          timers[name] = undefined;
+          if (ms === null) return;
+          timers[name] = setTimeout(() => {
+            timers[name] = undefined;
+            fn();
+          }, ms);
+        }
+        function load() {
+          try {
+            const s = JSON.parse(localStorage.getItem(STORE) || "{}");
+            return s && typeof s === "object" ? s : {};
+          } catch (e) {
+            return {};
+          }
+        }
+        function mark(name, ok) {
+          const s = load();
+          const r = s[name] || { fails: 0, skip: 0 };
+          if (ok) {
+            r.fails = 0;
+            r.skip = 0;
+          } else if (++r.fails >= SKIP_AFTER) {
+            // Until a join succeeds, one more failure skips it again.
+            r.skip = Date.now() + SKIP_MS;
+          }
+          s[name] = r;
+          try {
+            localStorage.setItem(STORE, JSON.stringify(s));
+          } catch (e) {}
+        }
+        function skipped(name) {
+          const r = load()[name];
+          return !!r && r.skip > Date.now();
+        }
+
+        function wanted() {
+          try {
+            return (
+              typeof WebSocket === "function" &&
+              navigator.onLine !== false &&
+              !!SyncNet.signedIn &&
+              !!SyncNet.accessToken &&
+              SyncNet.userId !== refused &&
+              ChatEngine.live &&
+              (!document.hidden || Date.now() - hiddenAt < HIDDEN_MS)
+            );
+          } catch (e) {
+            return false;
+          }
+        }
+        // The engine reschedules its polls, which asks this for a sync:
+        // not while this is already in the middle of one.
+        function tell(on) {
+          inside++;
+          try {
+            ChatEngine.liveChanged(on);
+          } catch (e) {
+          } finally {
+            inside--;
+          }
+        }
+        function send(m) {
+          if (!ws || ws.readyState !== 1) return;
+          try {
+            ws.send(JSON.stringify(m));
+          } catch (e) {}
+        }
+
+        function sync() {
+          if (inside) return;
+          if (!wanted()) {
+            if (ws || timers.retry) close();
+            return;
+          }
+          if (!ws && !timers.retry) connect();
+        }
+
+        function connect() {
+          const next = RUNGS.find(([n]) => !tried.has(n) && !skipped(n));
+          if (!next) {
+            rung = "none";
+            later("retry", NONE_MS, again);
+            return;
+          }
+          rung = next[0];
+          account = SyncNet.userId;
+          topic = `realtime:chat:${account}`;
+          stats.attempts++;
+          let sock;
+          try {
+            sock = new WebSocket(
+              next[1]() +
+                `/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE_ANON_KEY)}&vsn=1.0.0`,
+            );
+          } catch (e) {
+            tried.add(rung);
+            mark(rung, false);
+            later("retry", STEPS[0], sync);
+            return;
+          }
+          ws = sock;
+          joined = false;
+          everJoined = false;
+          sock.onopen = () => {
+            if (ws !== sock) return;
+            join();
+            later("beat", HEARTBEAT_MS, beat);
+          };
+          sock.onmessage = (ev) => {
+            if (ws === sock) heard(ev.data);
+          };
+          sock.onerror = () => {};
+          sock.onclose = () => {
+            if (ws === sock) lost();
+          };
+        }
+
+        function join() {
+          joinRef = String(++ref);
+          tokenSent = SyncNet.accessToken;
+          send({
+            topic,
+            event: "phx_join",
+            payload: {
+              config: {
+                broadcast: { ack: false, self: false },
+                presence: { enabled: false },
+                postgres_changes: [],
+                private: true,
+              },
+              access_token: tokenSent,
+            },
+            ref: joinRef,
+            join_ref: joinRef,
+          });
+        }
+
+        function beat() {
+          if (!ws || ws.readyState !== 1) return;
+          beatRef = String(++ref);
+          send({
+            topic: "phoenix",
+            event: "heartbeat",
+            payload: {},
+            ref: beatRef,
+          });
+          later("beat", HEARTBEAT_MS, beat);
+          later("wait", HEARTBEAT_WAIT_MS, lost);
+        }
+
+        // Ends the socket without counting anything against the rung.
+        function teardown() {
+          for (const k of ["beat", "wait"]) later(k, null);
+          const sock = ws;
+          ws = null;
+          beatRef = null;
+          joinRef = null;
+          if (sock) {
+            sock.onclose = null;
+            try {
+              sock.close();
+            } catch (e) {}
+          }
+          if (joined) {
+            joined = false;
+            tell(false);
+          }
+        }
+        function close() {
+          later("retry", null);
+          teardown();
+          tried.clear();
+          drops = 0;
+          refusals = 0;
+          renewed = false;
+          rung = "none";
+        }
+        function again() {
+          tried.clear();
+          later("retry", null);
+          sync();
+        }
+        // Gone without a word, or a heartbeat unanswered.
+        function lost() {
+          const name = rung;
+          const worked = everJoined;
+          teardown();
+          if (!wanted()) return close();
+          if (worked) {
+            later("retry", STEPS[Math.min(drops++, STEPS.length - 1)], sync);
+            return;
+          }
+          // Offline says nothing about the rung.
+          if (navigator.onLine !== false) {
+            tried.add(name);
+            mark(name, false);
+          }
+          later("retry", STEPS[0], sync);
+        }
+
+        function heard(data) {
+          let m;
+          try {
+            m = JSON.parse(data);
+          } catch (e) {
+            return;
+          }
+          if (!m || typeof m !== "object") return;
+          const p = m.payload && typeof m.payload === "object" ? m.payload : {};
+          if (m.topic === "phoenix") {
+            if (m.event === "phx_reply" && m.ref === beatRef) {
+              beatRef = null;
+              later("wait", null);
+              if (joined) drops = 0;
+            }
+            return;
+          }
+          if (m.topic !== topic) return;
+          if (m.event === "phx_reply") {
+            if (m.ref !== joinRef) return;
+            if (p.status === "ok") return joinedOk();
+            const r = p.response;
+            return refusedFor(
+              String((r && (r.reason || r.message)) || r || ""),
+            );
+          }
+          if (m.event === "broadcast") {
+            const n = p.payload;
+            if (!joined || p.event !== "inbox" || !n || typeof n !== "object") {
+              return;
+            }
+            stats.nudges++;
+            try {
+              ChatEngine.nudge(n.v);
+            } catch (e) {}
+            return;
+          }
+          if (m.event === "system") {
+            if (p.status === "error" && /expired/i.test(String(p.message))) {
+              renew();
+            }
+            return;
+          }
+          // A close for an older join (a rejoin replaces it) is not ours.
+          if (m.event === "phx_close" || m.event === "phx_error") {
+            if (m.ref && m.ref !== joinRef) return;
+            if (joined || joinRef) renew();
+          }
+        }
+
+        function joinedOk() {
+          joined = true;
+          everJoined = true;
+          renewed = false;
+          refusals = 0;
+          stats.joins++;
+          stats.lastJoin = Date.now();
+          mark(rung, true);
+          // One poll now catches whatever happened while away.
+          tell(true);
+        }
+
+        // A fresh token through SyncNet, then the same channel again.
+        function renew() {
+          if (joined) {
+            joined = false;
+            tell(false);
+          }
+          joinRef = null;
+          const sock = ws;
+          Promise.resolve()
+            .then(() => SyncNet.refresh())
+            .then(
+              () => {
+                if (ws === sock && sock.readyState === 1) join();
+              },
+              () => {
+                if (ws !== sock) return;
+                teardown();
+                later("retry", STEPS[STEPS.length - 1], sync);
+              },
+            );
+        }
+
+        function refusedFor(reason) {
+          if (/InvalidJWTExpiration|expired/i.test(reason) && !renewed) {
+            renewed = true;
+            return renew();
+          }
+          if (
+            /Unauthorized|MalformedJWT|JwtSignatureError|InvalidJWT|expired|permission/i.test(
+              reason,
+            )
+          ) {
+            // Not this account on this channel: polls only, until the
+            // account changes.
+            refused = account;
+            return close();
+          }
+          teardown();
+          if (/rate.?limit|too.?many/i.test(reason)) {
+            later("retry", RATE_MS, sync);
+            return;
+          }
+          // The database or Realtime itself: 1, 2, 5, 10 s, then the next
+          // rung.
+          if (refusals < STEPS.length) {
+            later("retry", STEPS[refusals++], sync);
+            return;
+          }
+          refusals = 0;
+          tried.add(rung);
+          mark(rung, false);
+          later("retry", STEPS[0], sync);
+        }
+
+        if (window.SyncNet) {
+          SyncNet.onChange(() => {
+            const id = SyncNet.signedIn ? SyncNet.userId : null;
+            if (id !== account) {
+              if (ws || timers.retry) close();
+              account = id;
+              refused = null;
+            } else if (
+              joined &&
+              SyncNet.accessToken &&
+              SyncNet.accessToken !== tokenSent
+            ) {
+              // A rotated token reaches the channel before the old one
+              // expires.
+              tokenSent = SyncNet.accessToken;
+              send({
+                topic,
+                event: "access_token",
+                payload: { access_token: tokenSent },
+                ref: String(++ref),
+              });
+            }
+            sync();
+          });
+        }
+        window.addEventListener("online", again);
+        window.addEventListener("offline", sync);
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) {
+            hiddenAt = Date.now();
+            later("hidden", HIDDEN_MS + 100, sync);
+            return;
+          }
+          hiddenAt = 0;
+          later("hidden", null);
+          // A phone that slept may hold a socket the OS killed quietly.
+          if (joined) beat();
+          sync();
+        });
+
+        return {
+          get joined() {
+            return joined;
+          },
+          sync,
+          close,
+          // For Copy diagnostics: no ids, no tokens.
+          status() {
+            return {
+              rung: ws ? rung : "none",
+              joined,
+              lastJoin: stats.lastJoin,
+              joins: stats.joins,
+              nudges: stats.nudges,
+              attempts: stats.attempts,
+              skipped: RUNGS.map(([n]) => n).filter(skipped),
+              refused: !!refused,
+            };
+          },
+        };
+      })();
+      window.ChatLive = ChatLive;
 
       /* ── chat: interface (§17) ─────────────────────────────────────────
          The fourth tab: onboarding, the unlock prompt, the conversation
@@ -56610,7 +57055,10 @@
           ? [
               ["state", chat.state],
               ["store", chat.store],
-              ["socket", `${chat.rung}, last join ${chat.lastJoin}`],
+              [
+                "socket",
+                `${chat.rung}${chat.joined ? " (joined)" : ""}, last join ${stamp(chat.lastJoin)}, ${chat.nudges} nudges`,
+              ],
               ["cursor", String(chat.cursor)],
               ["chats", String(chat.conversations)],
               ["outbox", `${chat.outbox} (${chat.outboxFailed} failed)`],
