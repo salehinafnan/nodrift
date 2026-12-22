@@ -9062,6 +9062,7 @@
       /* Leave Balances Layout Classes (DRY) */
       .leave-balance-row {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         align-items: center;
         background: var(--surface-1);
@@ -9087,6 +9088,65 @@
         align-items: center;
         font-variant-numeric: tabular-nums;
         font-size: var(--text-sm);
+      }
+
+      /* The row's second line: what the type does at the year's end, and the
+         way in to change it. Lined up with the badge above it. */
+      .leave-balance-row .leave-rule-btn {
+        flex-basis: 100%;
+        min-height: 24px;
+        margin: 2px 0 -4px;
+        padding: 0 0 0 28px;
+        background: none;
+        border: none;
+        box-shadow: none;
+        color: var(--text-muted);
+        font-size: var(--text-2xs);
+        font-weight: 500;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .leave-balance-row .leave-rule-btn::after {
+        content: "\203A";
+        margin-left: 6px;
+      }
+
+      .leave-balance-row .leave-rule-btn:hover {
+        color: var(--accent-blue);
+      }
+
+      #leave-rule-modal [hidden] {
+        display: none;
+      }
+
+      .leave-rule-card {
+        margin-bottom: var(--space-3);
+      }
+
+      .leave-rule-card .settings-row {
+        min-height: 44px;
+      }
+
+      .leave-rule-card .settings-row .input-standard {
+        width: 64px;
+        text-align: center;
+      }
+
+      .leave-rule-hint {
+        margin: 0;
+        padding-bottom: 10px;
+        font-size: var(--text-2xs);
+        line-height: 1.4;
+        color: var(--text-muted);
+      }
+
+      .leave-rule-preview {
+        margin: var(--space-3) 0 var(--space-4);
+        font-size: var(--text-xs);
+        line-height: 1.5;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
       }
 
       .leave-allowance-input {
@@ -11614,6 +11674,10 @@
           min-height: 36px;
         }
 
+        .leave-balance-row .leave-rule-btn {
+          min-height: 36px;
+        }
+
         .custom-select-panel.cs-compact .custom-select-option,
         .view-presets .custom-select-option {
           min-height: 32px;
@@ -11654,6 +11718,7 @@
             .modal-close-btn,
             .btn-secondary,
             .choice-btn,
+            .leave-rule-btn,
             .tl-link,
             .btn-work,
             .btn-break,
@@ -16847,6 +16912,15 @@
                 own allowances here, and use <strong>+ Add Leave Type</strong> to
                 create a category of your own.
               </li>
+              <li>
+                <strong>Carry forward</strong> — press the line under a leave
+                type in Balances to choose what happens to its unused days at
+                the end of the year. Switch it on for the types your company
+                carries over, with a limit if there is one. For a type you earn
+                day by day, such as time off in lieu, set the new year to start
+                at 0 so only the unused days come across. Carried days are added
+                on 1 January and follow any late change to last year's leave.
+              </li>
             </ul>
           </div>
 
@@ -18580,6 +18654,122 @@
           </button>
           <button class="btn-info-outline" onclick="saveAddLeaveTypeModal()">
             Add Type
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Carry forward, for one leave type -->
+    <div
+      id="leave-rule-modal"
+      class="modal-overlay"
+      onclick="if (event.target === this) closeLeaveRuleModal();"
+    >
+      <div
+        class="modal-container modal-width-sm accent-info"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="leave-rule-title"
+      >
+        <button
+          class="modal-close-btn"
+          aria-label="Close"
+          onclick="closeLeaveRuleModal()"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+        <h3 class="modal-header" id="leave-rule-title"></h3>
+        <div class="settings-card settings-group leave-rule-card">
+          <div class="settings-row">
+            <label class="settings-label" for="leave-rule-carry"
+              >Carry unused days into next year</label
+            >
+            <label class="switch">
+              <input
+                type="checkbox"
+                id="leave-rule-carry"
+                onchange="renderLeaveRulePreview()"
+              />
+              <span class="slider-toggle"></span>
+            </label>
+          </div>
+          <div class="settings-separator leave-rule-when-on"></div>
+          <div class="settings-row leave-rule-when-on">
+            <label class="settings-label" for="leave-rule-max"
+              >Most days to carry</label
+            >
+            <input
+              type="number"
+              id="leave-rule-max"
+              class="input-standard"
+              min="0"
+              max="365"
+              inputmode="numeric"
+              placeholder="All"
+              onfocus="this.select()"
+              oninput="renderLeaveRulePreview()"
+            />
+          </div>
+          <div class="settings-separator leave-rule-when-on"></div>
+          <div class="settings-row leave-rule-when-on">
+            <label
+              class="settings-label"
+              for="leave-rule-into"
+              id="leave-rule-into-label"
+            ></label>
+            <input
+              type="number"
+              id="leave-rule-into"
+              class="input-standard"
+              min="0"
+              max="365"
+              inputmode="numeric"
+              aria-describedby="leave-rule-hint"
+              onfocus="this.select()"
+              oninput="renderLeaveRulePreview()"
+            />
+          </div>
+          <p id="leave-rule-hint" class="leave-rule-hint"></p>
+        </div>
+        <span class="form-label" id="leave-rule-fresh-label"
+          >A new year starts with</span
+        >
+        <div
+          class="adjust-segmented-control"
+          role="group"
+          aria-labelledby="leave-rule-fresh-label"
+        >
+          <button
+            type="button"
+            id="leave-rule-fresh-same"
+            class="adjust-seg-btn"
+            onclick="setLeaveRuleFresh('same')"
+          >
+            Same allowance
+          </button>
+          <button
+            type="button"
+            id="leave-rule-fresh-zero"
+            class="adjust-seg-btn"
+            onclick="setLeaveRuleFresh('zero')"
+          >
+            0 days
+          </button>
+        </div>
+        <p
+          id="leave-rule-preview"
+          class="leave-rule-preview"
+          aria-live="polite"
+        ></p>
+        <div class="action-row">
+          <button class="btn-secondary" onclick="closeLeaveRuleModal()">
+            Cancel
+          </button>
+          <button class="btn-info-outline" onclick="saveLeaveRuleModal()">
+            Save
           </button>
         </div>
       </div>
@@ -24678,6 +24868,8 @@
       const PRESET_VALUES_KEY = "production_custom_presets_v2";
       const LEAVE_DATES_KEY = "production_leave_dates_v1";
       const LEAVE_ALLOWANCES_KEY = "production_leave_allowances_v1";
+      /* What each leave type does when the year turns: see "Leave rules". */
+      const LEAVE_RULES_KEY = "production_leave_rules_v1";
       /* Marks the migration that folds pre-existing logged leave types into the
          allowance ledger, so it runs exactly once per browser profile. */
       const LEAVE_ALLOWANCES_MIGRATION_KEY =
@@ -30161,6 +30353,16 @@
           presets: { key: PRESET_VALUES_KEY, json: true },
           leaveAllowances: { key: LEAVE_ALLOWANCES_KEY, json: true },
 
+          /* What each leave type does at the turn of the year. Merged type by
+             type on the stamp each rule carries (see mergeLeaveRules), and
+             resent when an older build has dropped it from the account. */
+          leaveRules: {
+            key: LEAVE_RULES_KEY,
+            json: true,
+            resendIfMissing: true,
+            validate: (v) => !!v && typeof v === "object" && !Array.isArray(v),
+          },
+
           /* The work week: one value, so two devices racing never mix one's
              work days with the other's catch-up. A build that predates it
              drops it from the account when it wins a settings race, and
@@ -30420,6 +30622,12 @@
                 );
               }
             }
+            if (spec.key === LEAVE_RULES_KEY) {
+              const merged = mergeLeaveRules(held[name], incoming);
+              incoming = merged.rules;
+              ledgerMerged = true;
+              if (merged.keptLocal) keptPrefs.push(name);
+            }
             const next = spec.json
               ? JSON.stringify(incoming)
               : String(incoming);
@@ -30448,7 +30656,11 @@
             /* A ledger from another device replaces this one's, so the
                day's restore point is taken first, while storage still holds
                the ledger as it was here. */
-            if (spec.key === LEAVE_ALLOWANCES_KEY) snapshotBeforeChange();
+            if (
+              spec.key === LEAVE_ALLOWANCES_KEY ||
+              spec.key === LEAVE_RULES_KEY
+            )
+              snapshotBeforeChange();
             try {
               localStorage.setItem(spec.key, next);
               /* The account's ledger is the reconciled one. Left open, the
@@ -52393,6 +52605,7 @@
           presets: readJSONKey(PRESET_VALUES_KEY),
           leaves: readJSONKey(LEAVE_DATES_KEY),
           leaveAllowances: readJSONKey(LEAVE_ALLOWANCES_KEY),
+          leaveRules: readJSONKey(LEAVE_RULES_KEY),
           views: readJSONKey(VIEWS_KEY),
           workTz: safeGetLocalStorage(WORK_TZ_KEY) || null,
           localTz: safeGetLocalStorage(LOCAL_TZ_KEY) || null,
@@ -52934,12 +53147,26 @@
         if (data.leaveAllowances) {
           const incoming = normalizeAllowances(field(data.leaveAllowances));
           const heldTypes = readStoredAllowances() || {};
+          const heldRules = getLeaveRules();
+          const incomingRules = normalizeLeaveRules(field(data.leaveRules));
           Object.keys(incoming).forEach((type) => {
-            if (heldTypes[type] !== undefined && heldTypes[type] !== incoming[type]) {
+            if (heldTypes[type] === undefined) return;
+            /* A file with no rule for a type changes none, so it is not a
+               difference to ask about. */
+            const localRule = describeLeaveRule(heldRules[type]);
+            const backupRule = incomingRules[type]
+              ? describeLeaveRule(incomingRules[type])
+              : localRule;
+            if (
+              heldTypes[type] !== incoming[type] ||
+              localRule !== backupRule
+            ) {
               plan.typeConflicts.push({
                 type,
                 local: heldTypes[type],
                 backup: incoming[type],
+                localRule: localRule === backupRule ? "" : localRule,
+                backupRule: localRule === backupRule ? "" : backupRule,
               });
             }
           });
@@ -53000,8 +53227,12 @@
             )
             .join("") +
           plan.typeConflicts
-            .map(({ type, local, backup }) =>
-              row(`Leave type · ${type}`, days(local), days(backup)),
+            .map(({ type, local, backup, localRule, backupRule }) =>
+              row(
+                `Leave type · ${type}`,
+                [days(local), localRule].filter(Boolean).join(" · "),
+                [days(backup), backupRule].filter(Boolean).join(" · "),
+              ),
             )
             .join("") +
           plan.viewConflicts
@@ -53294,7 +53525,17 @@
               typeof data.leaveAllowances === "string"
                 ? JSON.parse(data.leaveAllowances)
                 : data.leaveAllowances;
-            if (restoreLeaveAllowances(raw, keepLocal) === false) {
+            const rules =
+              typeof data.leaveRules === "string"
+                ? JSON.parse(data.leaveRules)
+                : data.leaveRules;
+            /* The rules first: which types this device already holds is read
+               from the ledger the next line changes. */
+            const rulesSaved = restoreLeaveRules(rules, keepLocal);
+            if (
+              restoreLeaveAllowances(raw, keepLocal) === false ||
+              rulesSaved === false
+            ) {
               failed.push("leave types");
             }
           }
@@ -53778,6 +54019,7 @@
           LEAVE_DATES_KEY,
           LEAVE_ALLOWANCES_KEY,
           LEAVE_ALLOWANCES_MIGRATION_KEY, // Latch must clear with the ledger
+          LEAVE_RULES_KEY, // Carry forward, per leave type
           VIEWS_KEY, // Saved custom filter views
           FILTERS_PREF_KEY, // Active filter preferences
           TASK_STATE_KEY,
@@ -55186,6 +55428,7 @@
         "conflict-wizard-modal",
         "heatmap-modal",
         "add-leave-type-modal",
+        "leave-rule-modal",
         "zone-picker-modal",
         "zone-labels-modal",
         "zone-notice-modal",
@@ -55472,6 +55715,7 @@
         if (typeof closePresetModal === "function") closePresetModal();
         if (typeof closeAddLeaveTypeModal === "function")
           closeAddLeaveTypeModal();
+        if (typeof closeLeaveRuleModal === "function") closeLeaveRuleModal();
         if (typeof closeZonePicker === "function") closeZonePicker();
         if (typeof closeZoneLabels === "function") closeZoneLabels();
 
@@ -55519,6 +55763,7 @@
         "lease-modal": () => closeLeaseModal(),
         "preset-modal": () => closePresetModal(),
         "add-leave-type-modal": () => closeAddLeaveTypeModal(),
+        "leave-rule-modal": () => closeLeaveRuleModal(),
         "zone-picker-modal": () => closeZonePicker(),
         "zone-labels-modal": () => closeZoneLabels(),
         /* Escape is a dismissal like OK: the notice has said what it came
@@ -55620,6 +55865,8 @@
               closeNoteModal();
             } else if (modalId === "add-leave-type-modal") {
               saveAddLeaveTypeModal();
+            } else if (modalId === "leave-rule-modal") {
+              saveLeaveRuleModal();
             } else if (modalId === "help-modal") {
               closeHelpModal();
             } else if (modalId === "timeline-modal") {
@@ -58099,6 +58346,7 @@
                    are left alone rather than read as "none". */
                 leavesBack = mergeLeaveRecords(target.leaves, false);
                 if (target.leaveAllowances) {
+                  restoreLeaveRules(target.leaveRules, false);
                   restoreLeaveAllowances(target.leaveAllowances, false);
                 }
                 /* The tasks and views the same way, and the settings as they
@@ -58450,6 +58698,7 @@
            and by then the sync merge has already edited the cached list. */
         const leaves = readStoredLeaves();
         const leaveAllowances = readStoredAllowances();
+        const leaveRules = getLeaveRules();
         /* The task history, the saved views and the settings go in too, so
            a bad change to any of them can be rolled back the same way. Each
            as storage holds it: the tasks from the copy taken at their last
@@ -58477,6 +58726,7 @@
           logs: currentLogs,
           leaves,
           leaveAllowances,
+          leaveRules,
           taskLogs,
           views,
           settings,
@@ -60472,19 +60722,332 @@
         ).getFullYear();
       }
 
-      /* Days left for one type in one year, or null for a type the ledger does
-         not track. Null is a different answer from zero on purpose: an
-         untracked type has no balance, so there is nothing to be short of and
-         nothing to refuse. */
-      function getLeaveBalanceFor(type, year, allowances) {
-        const ledger = allowances || getLeaveAllowances();
-        if (ledger[type] === undefined) return null;
-        const total = ledger[type];
-        const taken =
-          computeLeaveTakenCounts(
-            Number.isFinite(year) ? year : currentLeaveYear(),
-          )[type] || 0;
-        return { total, taken, left: total - taken };
+      /* ---- Leave rules -------------------------------------------------------
+         What a leave type does when the year turns. Companies differ, so it is
+         set per type and no type is special-cased by name.
+
+         Storage shape: { [typeName]: rule }, beside the ledger rather than in
+         it, because the ledger's plain numbers are what every older build
+         reads. A type with no rule carries nothing and gets the same allowance
+         every year, which is how every type behaved before rules existed.
+
+           at     when the rule last changed, in server time; sync merges on it
+           carry  unused days move into the next year
+           max    the most days that may move, or null for all of them
+           fresh  what a new year starts with: "same" allowance, or "zero" for
+                  a type whose days are earned one at a time
+           year   the year the ledger's number belongs to
+           past   the allowance of each year before that one
+           since  the first year carrying applies to; the year after it is the
+                  first to receive days worked out here
+           into   days carried into a year, where typed in rather than worked out
+           off    the year carrying was switched off in, so that switching it
+                  back on the same year is an undo and not a new start */
+      function normalizeLeaveRules(raw) {
+        const out = {};
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+        const days = (v) =>
+          typeof v === "number" && Number.isFinite(v)
+            ? Math.min(Math.max(Math.trunc(v), 0), MAX_LEAVE_ALLOWANCE)
+            : null;
+        const year = (v) => {
+          const n = Number(v);
+          return Number.isInteger(n) && n >= 2000 && n <= 2100 ? n : null;
+        };
+        const byYear = (v) => {
+          const map = {};
+          if (v && typeof v === "object") {
+            Object.keys(v).forEach((k) => {
+              if (year(k) !== null && days(v[k]) !== null) map[k] = days(v[k]);
+            });
+          }
+          return map;
+        };
+        Object.keys(raw).forEach((key) => {
+          const name = key.trim();
+          const r = raw[key];
+          if (!name || !r || typeof r !== "object") return;
+          out[name] = {
+            at: Number.isFinite(r.at) ? r.at : 0,
+            carry: r.carry === true,
+            max: days(r.max),
+            fresh: r.fresh === "zero" ? "zero" : "same",
+            year: year(r.year),
+            past: byYear(r.past),
+            since: year(r.since),
+            into: byYear(r.into),
+            off: year(r.off),
+          };
+        });
+        return out;
+      }
+
+      const PLAIN_LEAVE_RULE = Object.freeze(
+        normalizeLeaveRules({ plain: {} }).plain,
+      );
+
+      function getLeaveRules() {
+        try {
+          return normalizeLeaveRules(
+            JSON.parse(safeGetLocalStorage(LEAVE_RULES_KEY) || "null"),
+          );
+        } catch (e) {
+          console.warn("Failed to parse leave rules", e);
+          return {};
+        }
+      }
+
+      /* Stamps each rule that differs from the stored one as edited now. */
+      function saveLeaveRules(rules) {
+        const held = getLeaveRules();
+        const next = normalizeLeaveRules(rules);
+        const content = (r) => JSON.stringify({ ...r, at: 0 });
+        let changed = false;
+        Object.keys(next).forEach((type) => {
+          const was = held[type];
+          if (was && content(was) === content(next[type])) {
+            next[type].at = was.at;
+            return;
+          }
+          next[type].at = Math.max(
+            window.Sync ? Sync.toWire(Date.now()) : Date.now(),
+            (was ? was.at : 0) + 1,
+          );
+          changed = true;
+        });
+        if (!changed) return true;
+        snapshotBeforeChange();
+        const ok = safeSetLocalStorage(LEAVE_RULES_KEY, JSON.stringify(next));
+        if (
+          ok &&
+          window.bootCompletedAt &&
+          window.Sync &&
+          typeof Sync.notePrefsChanged === "function"
+        ) {
+          Sync.notePrefsChanged();
+        }
+        return ok;
+      }
+
+      /* Two devices' rules, type by type: the later edit of each wins and a
+         type only one side holds is kept. A tie goes to the incoming copy, so
+         every device settles on the account's. keptLocal says this device
+         holds something the account does not. */
+      function mergeLeaveRules(local, incoming) {
+        const rules = normalizeLeaveRules(local);
+        const theirs = normalizeLeaveRules(incoming);
+        const keptLocal = Object.keys(rules).some(
+          (t) => !theirs[t] || rules[t].at > theirs[t].at,
+        );
+        Object.keys(theirs).forEach((t) => {
+          if (!rules[t] || theirs[t].at >= rules[t].at) rules[t] = theirs[t];
+        });
+        return { rules, keptLocal };
+      }
+
+      /* The rules out of a backup or a restore point, on the terms
+         restoreLeaveAllowances keeps: the file wins for a type both hold
+         unless keepLocal, and a file that holds none changes none. */
+      function restoreLeaveRules(raw, keepLocal) {
+        const incoming = normalizeLeaveRules(raw);
+        const rules = getLeaveRules();
+        const types = readStoredAllowances() || {};
+        const taken = Object.keys(incoming).filter(
+          (t) => !keepLocal || (types[t] === undefined && !rules[t]),
+        );
+        if (!taken.length) return null;
+        taken.forEach((t) => (rules[t] = incoming[t]));
+        return saveLeaveRules(rules);
+      }
+
+      function describeLeaveRule(rule) {
+        const r = rule || PLAIN_LEAVE_RULE;
+        const parts = [
+          !r.carry
+            ? "Carry forward off"
+            : r.max === null
+              ? "Carries forward"
+              : `Carries forward up to ${r.max}`,
+        ];
+        if (r.fresh === "zero") parts.push("new year starts at 0");
+        return parts.join(" · ");
+      }
+
+      /* Everything a balance is worked out from, read once. A change is tried
+         on a copy of this before any of it is stored. */
+      function leaveBook(dates) {
+        const taken = Object.create(null);
+        (dates || getLeaveDates()).forEach((entry) => {
+          const year = getLeaveRecordYear(getLeaveRecordDate(entry));
+          if (year === null) return;
+          const type = getLeaveRecordType(entry);
+          const years = taken[type] || (taken[type] = Object.create(null));
+          years[year] = (years[year] || 0) + 1;
+        });
+        return {
+          allowances: getLeaveAllowances(),
+          rules: getLeaveRules(),
+          taken,
+        };
+      }
+
+      /* One type's own allowance in one year, before anything carried in. */
+      function leaveOwnAllowance(book, type, year) {
+        const days = book.allowances[type];
+        const rule = book.rules[type];
+        if (!rule || rule.year === null || year === rule.year) return days;
+        if (year > rule.year) return rule.fresh === "zero" ? 0 : days;
+        if (rule.past[year] !== undefined) return rule.past[year];
+        /* Before the first year on record: the earliest number known. */
+        const first = Object.keys(rule.past).sort()[0];
+        return first === undefined ? days : rule.past[first];
+      }
+
+      /* One type in one year: its own allowance, the days carried in, and what
+         has been taken against the two. Null for a type the ledger does not
+         track, which has no balance to be short of.
+
+         Carried days are worked out from the year before on every read and
+         never stored, so a December leave logged or removed in January moves
+         the new year's balance with it. */
+      function leaveYearFor(book, type, year) {
+        if (book.allowances[type] === undefined) return null;
+        const rule = book.rules[type] || PLAIN_LEAVE_RULE;
+        const at = (y, carried) => {
+          const own = leaveOwnAllowance(book, type, y);
+          const taken = (book.taken[type] && book.taken[type][y]) || 0;
+          const total = own + carried;
+          return { own, carried, total, taken, left: total - taken };
+        };
+        if (!rule.carry || rule.since === null || year < rule.since)
+          return at(year, 0);
+        const cap = rule.max === null ? MAX_LEAVE_ALLOWANCE : rule.max;
+        let out = at(rule.since, rule.into[rule.since] || 0);
+        for (let y = rule.since + 1; y <= year; y++) {
+          const typed = rule.into[y];
+          out = at(
+            y,
+            typed !== undefined ? typed : Math.min(Math.max(out.left, 0), cap),
+          );
+        }
+        return out;
+      }
+
+      function getLeaveBalanceFor(type, year) {
+        return leaveYearFor(
+          leaveBook(),
+          type,
+          Number.isFinite(year) ? year : currentLeaveYear(),
+        );
+      }
+
+      /* The first year, from `from` on, that a change leaves with more days
+         booked than it has, or null. Years are linked once days carry: a day
+         spent or an allowance cut this year can take back a day already
+         booked in the next. A year already short is not held against a change
+         that does not worsen it. */
+      function leaveYearLeftShort(before, after, type, from) {
+        const years = Object.keys(after.taken[type] || {})
+          .map(Number)
+          .filter((y) => y >= from)
+          .sort((a, b) => a - b);
+        for (const y of years) {
+          const now = leaveYearFor(after, type, y);
+          const was = leaveYearFor(before, type, y);
+          if (now && now.left < 0 && (!was || now.left < was.left)) return y;
+        }
+        return null;
+      }
+
+      /* A copy of the book whose number for `type` belongs to `year`, with
+         every year passed on the way written down, so an edit made in the new
+         year cannot rewrite the allowance of the old one. */
+      function rollLeaveBook(book, type, year) {
+        const rule = {
+          ...(book.rules[type] || PLAIN_LEAVE_RULE),
+        };
+        rule.past = { ...rule.past };
+        rule.into = { ...rule.into };
+        const allowances = { ...book.allowances };
+        if (rule.year === null) rule.year = year;
+        if (rule.year < year) {
+          for (let y = rule.year; y < year; y++)
+            rule.past[y] = leaveOwnAllowance(book, type, y);
+          allowances[type] = leaveOwnAllowance(book, type, year);
+          rule.year = year;
+        }
+        return {
+          allowances,
+          rules: { ...book.rules, [type]: rule },
+          taken: book.taken,
+        };
+      }
+
+      function withLeaveAllowance(book, type, year, days) {
+        /* A type with no rule has one number for every year. */
+        if (!book.rules[type] || book.rules[type].year === null) {
+          return {
+            ...book,
+            allowances: { ...book.allowances, [type]: days },
+          };
+        }
+        const next = rollLeaveBook(book, type, year);
+        const rule = next.rules[type];
+        if (rule.year > year) rule.past[year] = days;
+        else next.allowances[type] = days;
+        return next;
+      }
+
+      /* `change` is the dialog's { carry, max, fresh, into }. Nothing in it
+         reaches back past the year before: the days that year began with are
+         written down under the old rule first. */
+      function withLeaveRule(book, type, year, change) {
+        const next = rollLeaveBook(book, type, year);
+        const rule = next.rules[type];
+        const was = { ...rule };
+        rule.carry = change.carry;
+        rule.max = change.max;
+        rule.fresh = change.fresh;
+        if (change.carry) {
+          if (!was.carry && (was.since === null || was.off !== year)) {
+            rule.since = year;
+            rule.into = {};
+          } else if (was.max !== change.max && rule.since < year - 1) {
+            /* From the book as it was: leaveYearFor reads 0 while a rule is
+               switched off, and this one may be coming back on. */
+            const on = {
+              ...book,
+              rules: { ...book.rules, [type]: { ...was, carry: true } },
+            };
+            rule.into[year - 1] = leaveYearFor(on, type, year - 1).carried;
+            rule.since = year - 1;
+          }
+          rule.off = null;
+          if (change.into === null) delete rule.into[year];
+          else rule.into[year] = change.into;
+        } else if (was.carry) {
+          rule.off = year;
+        }
+        return next;
+      }
+
+      /* The rules and the ledger together. The rules go first and are put back
+         if the ledger cannot follow, so neither is left describing the other's
+         old state. The ledger is written even when only a rule changed on a
+         device still showing the seed: a rule is about a stored number. */
+      function saveLeaveBook(book) {
+        return asOneChange(() => {
+          const held = getLeaveRules();
+          if (!saveLeaveRules(book.rules)) return false;
+          if (
+            JSON.stringify(readStoredAllowances()) ===
+            JSON.stringify(book.allowances)
+          )
+            return true;
+          if (saveLeaveAllowances(book.allowances)) return true;
+          saveLeaveRules(held);
+          return false;
+        });
       }
 
       /* Single definition of the remaining-balance severity ramp. Both the full
@@ -60530,17 +61093,19 @@
          fire once per character. `change` is the settled value - blur or Enter -
          and that is the only moment the field is corrected out loud. */
       window.updateLeaveAllowance = function (type, value, inputEl, isCommit) {
-        const allowances = getLeaveAllowances();
-        if (allowances[type] === undefined) return;
+        const year = currentLeaveYear();
+        const book = leaveBook();
+        const balance = leaveYearFor(book, type, year);
+        if (!balance) return;
 
         /* Days already taken are the floor the allowance cannot go under. An
            allowance is an entitlement, and cutting it below the days already
            spent against it claims the user was never entitled to leave they
            have already taken - which is exactly how the balances went negative.
            The other half of the same invariant lives in addLeaveDate, which
-           refuses to spend a day that is not there. */
-        const taken = computeLeaveTakenCounts(currentLeaveYear())[type] || 0;
-        const stored = allowances[type];
+           refuses to spend a day that is not there. Carried days pay for
+           leave too, so only what they do not cover has to be allowed for. */
+        const { taken, carried, own: stored } = balance;
 
         /* An empty or non-numeric field is a transient editing state, not an
            instruction to zero the allowance. Persisting it on every `input`
@@ -60563,11 +61128,20 @@
           Math.max(Math.trunc(parsed), 0),
           MAX_LEAVE_ALLOWANCE,
         );
-        const total = Math.max(typed, taken);
+        let own = Math.max(typed, taken - carried);
+        while (
+          own < stored &&
+          leaveYearLeftShort(
+            book,
+            withLeaveAllowance(book, type, year, own),
+            type,
+            year + 1,
+          ) !== null
+        )
+          own++;
 
-        if (total !== stored) {
-          allowances[type] = total;
-          if (!saveLeaveAllowances(allowances)) {
+        if (own !== stored) {
+          if (!saveLeaveBook(withLeaveAllowance(book, type, year, own))) {
             showAppToast(
               "Could not save allowance — storage unavailable",
               "error",
@@ -60585,20 +61159,164 @@
            reflected; on commit the box snaps to what was actually stored, so
            the visible value and the stored value can never disagree once the
            user has finished. */
-        const shown = isCommit ? total : typed;
+        const shown = isCommit ? own : typed;
         if (String(shown) !== String(inputEl.value))
           inputEl.value = String(shown);
 
-        if (isCommit && total > typed) {
+        if (isCommit && own > typed) {
           showAppToast(
-            `${type}: ${taken} day(s) already taken — allowance kept at ${total}`,
+            own === taken - carried
+              ? `${type}: ${taken} day(s) already taken — allowance kept at ${own}`
+              : `${type}: days already booked for a later year — allowance kept at ${own}`,
             "warning",
           );
         }
 
         const row = inputEl.closest(".leave-balance-row");
         const leftEl = row && row.querySelector(".leave-stat-left");
-        if (leftEl) applyLeaveBalanceStat(leftEl, total, taken);
+        if (leftEl) applyLeaveBalanceStat(leftEl, own + carried, taken);
+      };
+
+      /* ---- Carry forward dialog, one leave type at a time ---- */
+      let leaveRuleType = null;
+
+      function leaveRuleField(id) {
+        return document.getElementById(`leave-rule-${id}`);
+      }
+
+      function readLeaveRuleForm() {
+        const days = (id) => {
+          const raw = leaveRuleField(id).value.trim();
+          const n = Math.trunc(Number(raw));
+          return raw === "" || !Number.isFinite(n)
+            ? null
+            : Math.min(Math.max(n, 0), MAX_LEAVE_ALLOWANCE);
+        };
+        return {
+          carry: leaveRuleField("carry").checked,
+          max: days("max"),
+          into: days("into"),
+          fresh: leaveRuleField("fresh-zero").classList.contains("active")
+            ? "zero"
+            : "same",
+        };
+      }
+
+      window.setLeaveRuleFresh = function (fresh) {
+        ["same", "zero"].forEach((v) => {
+          const btn = leaveRuleField(`fresh-${v}`);
+          btn.classList.toggle("active", v === fresh);
+          btn.setAttribute("aria-pressed", String(v === fresh));
+        });
+        renderLeaveRulePreview();
+      };
+
+      /* The dialog's answer in numbers: this year and the next, as they would
+         stand if it were saved now. */
+      window.renderLeaveRulePreview = function () {
+        const type = leaveRuleType;
+        const year = currentLeaveYear();
+        const book = leaveBook();
+        if (type === null || book.allowances[type] === undefined) return;
+        const form = readLeaveRuleForm();
+        const draft = withLeaveRule(book, type, year, form);
+        const now = leaveYearFor(draft, type, year);
+        const next = leaveYearFor(draft, type, year + 1);
+        const sum = (y) =>
+          y.carried ? `${y.total} (${y.own} + ${y.carried} carried)` : y.total;
+
+        document
+          .querySelectorAll("#leave-rule-modal .leave-rule-when-on")
+          .forEach((el) => (el.hidden = !form.carry));
+
+        /* What the field works out to when left blank. */
+        const auto = withLeaveRule(book, type, year, { ...form, into: null });
+        leaveRuleField("into").placeholder = String(
+          leaveYearFor(auto, type, year).carried,
+        );
+        leaveRuleField("into-label").textContent =
+          `Carried in from ${year - 1}`;
+
+        /* In the year carrying starts there is nothing to work the field out
+           from, so say what the records show and let the user decide. */
+        const before = leaveYearFor(book, type, year - 1);
+        const unused =
+          auto.rules[type].since === year && before.taken > 0 ? before.left : 0;
+        leaveRuleField("hint").textContent =
+          unused > 0
+            ? `${year - 1} ended with ${unused} unused. Enter them above if they carried over.`
+            : `Leave blank to work it out from ${year - 1}.`;
+        leaveRuleField("hint").hidden =
+          !form.carry || (auto.rules[type].since === year && unused <= 0);
+
+        leaveRuleField("preview").textContent =
+          `${year}: ${sum(now)} days, ${now.taken} used, ${now.left} left. ` +
+          `As things stand, ${year + 1} starts with ${sum(next)}.`;
+      };
+
+      window.openLeaveRuleModal = function (type) {
+        const book = leaveBook();
+        if (book.allowances[type] === undefined) return;
+        const rule = book.rules[type] || PLAIN_LEAVE_RULE;
+        const typed = rule.into[currentLeaveYear()];
+        leaveRuleType = type;
+        leaveRuleField("title").textContent = `Carry Forward: ${type}`;
+        leaveRuleField("carry").checked = rule.carry;
+        leaveRuleField("max").value = rule.max === null ? "" : rule.max;
+        leaveRuleField("into").value =
+          rule.carry && typed !== undefined ? typed : "";
+        setLeaveRuleFresh(rule.fresh);
+        document.getElementById("leave-rule-modal").style.display = "flex";
+      };
+
+      window.closeLeaveRuleModal = function () {
+        leaveRuleType = null;
+        document.getElementById("leave-rule-modal").style.display = "none";
+      };
+
+      window.saveLeaveRuleModal = function () {
+        const type = leaveRuleType;
+        const year = currentLeaveYear();
+        const book = leaveBook();
+        /* Deleted on another device while the dialog was open. */
+        if (type === null || book.allowances[type] === undefined) {
+          closeLeaveRuleModal();
+          return;
+        }
+        const form = readLeaveRuleForm();
+        /* Nothing changed, nothing written: a save would store the seed
+           ledger on a device that has never edited its own. */
+        const held = book.rules[type] || PLAIN_LEAVE_RULE;
+        const heldInto = held.into[year] === undefined ? null : held.into[year];
+        if (
+          form.carry === held.carry &&
+          form.max === held.max &&
+          form.fresh === held.fresh &&
+          (!form.carry || form.into === heldInto)
+        ) {
+          closeLeaveRuleModal();
+          return;
+        }
+        const next = withLeaveRule(book, type, year, form);
+        const short = leaveYearLeftShort(book, next, type, year);
+        if (short !== null) {
+          const { taken, total } = leaveYearFor(next, type, short);
+          showAppToast(
+            `${type}: ${taken} day(s) already booked in ${short}, this would leave ${total}`,
+            "warning",
+          );
+          return;
+        }
+        if (!saveLeaveBook(next)) {
+          showAppToast(
+            "Could not save carry forward — storage unavailable",
+            "error",
+          );
+          return;
+        }
+        renderLeaveBalances();
+        closeLeaveRuleModal();
+        showAppToast(`${type}: ${describeLeaveRule(next.rules[type])}`);
       };
 
       window.openAddLeaveTypeModal = function () {
@@ -60668,12 +61386,14 @@
                dialog is asynchronous, and another tab may have rewritten the
                ledger while it was open. Deleting from a stale copy would
                resurrect every type that tab removed. */
-            const current = getLeaveAllowances();
-            if (current[type] === undefined) return;
+            const book = leaveBook();
+            if (book.allowances[type] === undefined) return;
 
-            const next = { ...current };
-            delete next[type];
-            if (!saveLeaveAllowances(next)) {
+            delete book.allowances[type];
+            /* Emptied rather than removed, so the reset syncs and a type added
+               later under the same name starts plain. */
+            if (book.rules[type]) book.rules[type] = { ...PLAIN_LEAVE_RULE };
+            if (!saveLeaveBook(book)) {
               showAppToast(
                 "Could not delete leave type — storage unavailable",
                 "error",
@@ -60736,25 +61456,12 @@
         }
       };
 
-      /* Counts leave days taken per type for the given year. Types absent from
-         the ledger are still counted so a caller can distinguish "zero taken"
-         from "not tracked" instead of both collapsing to 0. */
-      function computeLeaveTakenCounts(year) {
-        const counts = Object.create(null);
-        getLeaveDates().forEach((entry) => {
-          if (getLeaveRecordYear(getLeaveRecordDate(entry)) !== year) return;
-          const type = getLeaveRecordType(entry);
-          counts[type] = (counts[type] || 0) + 1;
-        });
-        return counts;
-      }
-
       /* Builds one balances row as real nodes. Leave type names are user input
          and reach three separate sinks here (badge text, delete target, input
          target); routing them through textContent and dataset keeps them data on
          every path, so no escaping contract has to be re-proved when this markup
          is next edited. */
-      function buildLeaveBalanceRow(type, total, taken) {
+      function buildLeaveBalanceRow(type, balance, rule, year) {
         const row = document.createElement("div");
         row.className = "leave-balance-row";
         row.dataset.leaveType = type;
@@ -60784,7 +61491,7 @@
         const input = document.createElement("input");
         input.type = "number";
         input.className = "leave-allowance-input";
-        input.value = String(total);
+        input.value = String(balance.own);
         input.min = "0";
         input.max = String(MAX_LEAVE_ALLOWANCE);
         input.inputMode = "numeric";
@@ -60793,13 +61500,25 @@
 
         const takenEl = document.createElement("span");
         takenEl.className = "leave-stat-taken";
-        takenEl.textContent = String(taken);
+        takenEl.textContent = String(balance.taken);
 
         const leftEl = document.createElement("span");
-        applyLeaveBalanceStat(leftEl, total, taken);
+        applyLeaveBalanceStat(leftEl, balance.total, balance.taken);
+
+        const ruleBtn = document.createElement("button");
+        ruleBtn.type = "button";
+        ruleBtn.className = "leave-rule-btn";
+        ruleBtn.dataset.action = "leave-rule";
+        ruleBtn.textContent = balance.carried
+          ? `+${balance.carried} carried from ${year - 1}`
+          : describeLeaveRule(rule);
+        ruleBtn.setAttribute(
+          "aria-label",
+          `${type}: ${ruleBtn.textContent}. Change carry forward`,
+        );
 
         stats.append(input, takenEl, leftEl);
-        row.append(typeCell, stats);
+        row.append(typeCell, stats, ruleBtn);
         return row;
       }
 
@@ -60818,10 +61537,12 @@
         };
 
         container.addEventListener("click", (e) => {
-          const btn = e.target.closest('[data-action="delete-leave-type"]');
+          const btn = e.target.closest("button[data-action]");
           if (!btn || !container.contains(btn)) return;
           const type = typeOf(btn);
-          if (type) deleteLeaveType(type);
+          if (!type) return;
+          if (btn.dataset.action === "leave-rule") openLeaveRuleModal(type);
+          else deleteLeaveType(type);
         });
 
         const commit = (e) => {
@@ -60850,19 +61571,17 @@
         if (!container) return;
         ensureLeaveBalanceDelegation(container);
 
-        const allowances = getLeaveAllowances();
-        const currentYear = (
-          typeof getWorkDateObj === "function" ? getWorkDateObj() : new Date()
-        ).getFullYear();
-        const takenCounts = computeLeaveTakenCounts(currentYear);
+        const book = leaveBook();
+        const year = currentLeaveYear();
 
         const frag = document.createDocumentFragment();
-        Object.keys(allowances).forEach((type) => {
+        Object.keys(book.allowances).forEach((type) => {
           frag.appendChild(
             buildLeaveBalanceRow(
               type,
-              allowances[type],
-              takenCounts[type] || 0,
+              leaveYearFor(book, type, year),
+              book.rules[type],
+              year,
             ),
           );
         });
@@ -60935,17 +61654,37 @@
         const balanceYear = getLeaveRecordYear(formattedDate);
         const balance = getLeaveBalanceFor(leaveType, balanceYear);
         if (balance && balance.left <= 0) {
+          const other = balanceYear !== currentLeaveYear();
           showAppToast(
             balance.total === 0
-              ? `${leaveType} has no allowance — set one in Balances`
-              : `No ${leaveType} left — ${balance.taken} of ${balance.total} used`,
+              ? other
+                ? `${leaveType} has no days in ${balanceYear}`
+                : `${leaveType} has no allowance — set one in Balances`
+              : `No ${leaveType} left${other ? ` in ${balanceYear}` : ""} — ${balance.taken} of ${balance.total} used`,
             "warning",
           );
           return;
         }
 
+        const before = leaveBook();
         // Save as a leaf object record
         currentLeaves.push({ date: formattedDate, type: leaveType });
+
+        /* The day may be free this year and still be spoken for: carried
+           forward, it can already be booked in the next. */
+        const short = leaveYearLeftShort(
+          before,
+          leaveBook(currentLeaves),
+          leaveType,
+          balanceYear + 1,
+        );
+        if (short !== null) {
+          showAppToast(
+            `That ${leaveType} day carries forward and is already booked in ${short}`,
+            "warning",
+          );
+          return;
+        }
 
         currentLeaves.sort(
           (a, b) =>
