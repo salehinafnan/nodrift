@@ -128,7 +128,7 @@ The **Logbook** holds every saved shift, newest first, and stays smooth with tho
 
 **Tasks** is a separate stopwatch for timing pieces of work inside the day, with its own history, filters and export. It never touches the shift timers.
 
-**Leave** books days off by type (Casual, Sick (IPD), Sick (OPD), Annual, In Lieu, or types you add) and tracks each type's allowance, used and remaining days. Each type can carry its unused days into the next year, with an optional limit, and start that year with the same allowance or at 0. A leave day is striped in the insights and left out of the pace maths.
+**Leave** books days off by type (Casual, Sick (IPD), Sick (OPD), Annual, In Lieu, or types you add) and tracks each type's allowance, used and remaining days. Each type can carry its unused days into the next year, with an optional limit, and start that year with the same allowance or at 0. Leave booked for next year out of those days counts as used now. A leave day is striped in the insights and left out of the pace maths.
 
 ### Insights and the heatmap
 

@@ -9033,6 +9033,7 @@
         color: var(--text-main);
       }
 
+      .leave-edit-btn,
       .leave-delete-btn {
         background: transparent;
         border: none;
@@ -9049,8 +9050,14 @@
         transition: none;
       }
 
-      .leave-delete-btn:hover {
-        color: var(--accent-break);
+      .leave-list-item.is-editing {
+        border-color: var(--accent-blue);
+      }
+
+      .leave-list-item > div {
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
 
       .leave-section-sep {
@@ -9112,8 +9119,21 @@
         margin-left: 6px;
       }
 
-      .leave-balance-row .leave-rule-btn:hover {
-        color: var(--accent-blue);
+      /* A finger that lands on this line is usually scrolling the list. */
+      .leave-balance-row .leave-rule-btn:active {
+        transform: none;
+      }
+
+      .leave-balance-note {
+        flex-basis: 100%;
+        padding-left: 28px;
+        color: var(--text-muted);
+        font-size: var(--text-2xs);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .leave-balance-note:empty {
+        display: none;
       }
 
       #leave-rule-modal [hidden] {
@@ -9288,8 +9308,18 @@
         transition: color 0.15s ease;
       }
 
-      .leave-balance-delete-btn:hover {
-        color: var(--accent-break);
+      /* A touch screen keeps :hover on whatever was touched last, so these
+         stay lit after a scroll that only passed over them. */
+      @media (hover: hover) {
+        .leave-delete-btn:hover,
+        .leave-balance-delete-btn:hover {
+          color: var(--accent-break);
+        }
+
+        .leave-edit-btn:hover,
+        .leave-balance-row .leave-rule-btn:hover {
+          color: var(--accent-blue);
+        }
       }
 
       .btn-dashed {
@@ -16904,7 +16934,8 @@
               <li>
                 <strong>Log Leave</strong> — pick a date and a type, then press
                 <strong>Add Leave Entry</strong>. Your booked dates are listed
-                underneath and can be removed from there.
+                underneath, latest first. The pencil changes a leave's date or
+                type, and the cross removes it.
               </li>
               <li>
                 <strong>Balances</strong> — shows each type of leave with its
@@ -16920,6 +16951,8 @@
                 day by day, such as time off in lieu, set the new year to start
                 at 0 so only the unused days come across. Carried days are added
                 on 1 January and follow any late change to last year's leave.
+                Leave you book now for next year out of those days counts as
+                used straight away.
               </li>
             </ul>
           </div>
@@ -18546,6 +18579,7 @@
           </div>
 
           <button
+            id="leave-save-btn"
             class="btn-info-outline"
             style="
               width: 100%;
@@ -18558,6 +18592,21 @@
             onclick="addLeaveDate()"
           >
             Add Leave Entry
+          </button>
+          <button
+            id="leave-cancel-edit-btn"
+            class="btn-secondary"
+            style="
+              display: none;
+              width: 100%;
+              height: 38px;
+              align-items: center;
+              justify-content: center;
+              margin-top: var(--space-2);
+            "
+            onclick="endLeaveEdit()"
+          >
+            Cancel Edit
           </button>
           <hr class="leave-section-sep" />
           <span class="form-label"
@@ -32337,6 +32386,7 @@
         const UNREACHABLE_LOUD_MS = 864e5;
 
         let running = false;
+        let missedRequest = false;
         let pushTimer = null;
         let pollTimer = null;
         let retryTimer = null;
@@ -32552,23 +32602,7 @@
             if (!persistLeaveRecords(false)) {
               throw new Error("Could not store the leave days locally");
             }
-            if (typeof renderLeaveDatesList === "function") {
-              renderLeaveDatesList();
-            }
-            /* All three surfaces, because a leave day appears on all three:
-               the logbook injects it as a row, insights counts it against the
-               week, and the leave list is its own tab. persistLeaveRecords
-               has already dropped the derived caches, so these redraw from
-               the merged data rather than from what was on screen before the
-               pull. */
-            if (typeof renderLogbook === "function") renderLogbook();
-            if (typeof renderInsights === "function") renderInsights();
-            /* A leave day moves today's goal. Adding one here works the goal
-               out again, and now that a worked-out goal is never uploaded,
-               a leave day arriving from another device has to do the same. */
-            if (typeof autoPopulateDailyGoal === "function") {
-              autoPopulateDailyGoal(state.activeDate);
-            }
+            refreshLeaveViews();
             return;
           }
           if (kind === "view") {
@@ -32976,7 +33010,13 @@
         /* ── the cycle ─────────────────────────────────────────────────── */
 
         async function syncOnce(reason, force) {
-          if (running || !canSync()) return null;
+          if (!canSync()) return null;
+          /* The cycle under way may already be past the kind that changed.
+             Dropped, this request waited up to a minute for the poll. */
+          if (running) {
+            missedRequest = true;
+            return null;
+          }
           /* The backoff gate sits here rather than only in the poll timer,
              because a local edit, a tab becoming visible and the boot cycle
              all reach the network by their own routes and would each hammer a
@@ -33173,6 +33213,10 @@
           } finally {
             if (holdsRestorePoint) releaseRestorePoint();
             running = false;
+            if (missedRequest) {
+              missedRequest = false;
+              schedulePush(document.hidden ? 0 : undefined);
+            }
           }
         }
 
@@ -33218,7 +33262,7 @@
         }
 
         Sync.onDirty((kind) => {
-          if (kind === "log" || kind === "task") schedulePush();
+          if (KINDS.includes(kind)) schedulePush();
         });
 
         /* onChange fires on anything the auth layer notices — a token
@@ -33246,7 +33290,14 @@
 
         /* Picking the phone up is exactly when a pull matters most. */
         document.addEventListener("visibilitychange", () => {
-          if (!document.hidden) syncOnce("visible").catch(() => {});
+          if (!document.hidden) {
+            syncOnce("visible").catch(() => {});
+          } else if (pushTimer) {
+            /* An edit still in its debounce: a phone is suspended next. */
+            clearTimeout(pushTimer);
+            pushTimer = null;
+            syncOnce("hidden").catch(() => {});
+          }
         });
         window.addEventListener("offline", () => {
           stopPolling();
@@ -35236,7 +35287,12 @@
                  the boot sync has already read this row. Anything that
                  changes from here is a real difference against a real
                  baseline. A change landing in the gap is picked up by the
-                 watch beat, which is what it is there for. */
+                 watch beat, which is what it is there for.
+
+                 Settings are the exception: this device knows which version
+                 it holds, so newer ones are news even in the first event.
+                 Ignored, an allowance changed on the laptop just after the
+                 phone was opened took a minute to reach it. */
               const first = lastSessionPrint === null;
               /* A heartbeat renewal and nothing else. Counted above, so the
                  panel still shows the socket is alive, but not acted on. */
@@ -35245,7 +35301,13 @@
                 return;
               }
               lastSessionPrint = print;
-              if (first) {
+              if (
+                first &&
+                !(
+                  Date.parse(data.record && data.record.settings_modified) >
+                  Sync.settingsModifiedWire
+                )
+              ) {
                 heartbeatEvents++;
                 return;
               }
@@ -60933,12 +60995,50 @@
         return out;
       }
 
-      function getLeaveBalanceFor(type, year) {
-        return leaveYearFor(
-          leaveBook(),
-          type,
-          Number.isFinite(year) ? year : currentLeaveYear(),
-        );
+      /* The unused days of `year` that leave booked in later years depends on.
+         They are spent, though their dates fall outside the year. Worked back
+         from the last year with leave in it: each year asks the one before it
+         for what its own allowance does not cover. */
+      function leaveBookedAhead(book, type, year) {
+        const rule = book.rules[type];
+        const now = leaveYearFor(book, type, year);
+        if (!now || !rule || !rule.carry) return 0;
+        if (rule.since === null || year < rule.since) return 0;
+        const cap = rule.max === null ? MAX_LEAVE_ALLOWANCE : rule.max;
+        const taken = book.taken[type] || {};
+        let need = 0;
+        for (let y = Math.max(...Object.keys(taken)); y > year; y--) {
+          const short =
+            (taken[y] || 0) + need - leaveOwnAllowance(book, type, y);
+          need =
+            rule.into[y] === undefined ? Math.min(Math.max(short, 0), cap) : 0;
+        }
+        return Math.min(need, Math.max(now.left, 0));
+      }
+
+      /* One type's year as the Balances tab shows it, and the line that says
+         where leave booked for later years was counted. */
+      function shownLeaveBalance(book, type, year) {
+        const balance = leaveYearFor(book, type, year);
+        if (!balance) return null;
+        const ahead = leaveBookedAhead(book, type, year);
+        const taken = book.taken[type] || {};
+        const later = Object.keys(taken).filter((y) => y > year);
+        const rest = later.reduce((n, y) => n + taken[y], 0) - ahead;
+        const when = later.length === 1 ? later[0] : "later years";
+        const note = [];
+        if (ahead) note.push(`Used includes ${ahead} booked for ${when}`);
+        if (rest)
+          note.push(
+            `${rest} ${ahead ? "more" : `booked for ${when},`} counted there`,
+          );
+        return {
+          ...balance,
+          ahead,
+          used: balance.taken + ahead,
+          left: balance.left - ahead,
+          note: note.join(" · "),
+        };
       }
 
       /* The first year, from `from` on, that a change leaves with more days
@@ -61062,10 +61162,15 @@
         return { left, cls };
       }
 
-      function applyLeaveBalanceStat(leftEl, total, taken) {
-        const { left, cls } = classifyLeaveBalance(total, taken);
+      function applyLeaveBalanceStat(row, balance) {
+        const { left, cls } = classifyLeaveBalance(balance.total, balance.used);
+        const leftEl = row.querySelector(".leave-stat-left");
         leftEl.textContent = String(left);
         leftEl.className = "leave-stat-left" + (cls ? " " + cls : "");
+        row.querySelector(".leave-stat-taken").textContent = String(
+          balance.used,
+        );
+        row.querySelector(".leave-balance-note").textContent = balance.note;
       }
 
       window.switchLeaveTab = function (tab) {
@@ -61173,8 +61278,11 @@
         }
 
         const row = inputEl.closest(".leave-balance-row");
-        const leftEl = row && row.querySelector(".leave-stat-left");
-        if (leftEl) applyLeaveBalanceStat(leftEl, own + carried, taken);
+        if (row)
+          applyLeaveBalanceStat(
+            row,
+            shownLeaveBalance(leaveBook(), type, year),
+          );
       };
 
       /* ---- Carry forward dialog, one leave type at a time ---- */
@@ -61251,7 +61359,8 @@
 
         leaveRuleField("preview").textContent =
           `${year}: ${sum(now)} days, ${now.taken} used, ${now.left} left. ` +
-          `As things stand, ${year + 1} starts with ${sum(next)}.`;
+          `As things stand, ${year + 1} starts with ${sum(next)}` +
+          (next.taken ? `, ${next.taken} of them already booked.` : ".");
       };
 
       window.openLeaveRuleModal = function (type) {
@@ -61408,7 +61517,7 @@
         );
       };
 
-      window.renderLeaveTypeDropdown = function () {
+      window.renderLeaveTypeDropdown = function (chosen) {
         const select = document.getElementById("leave-type-select");
         const wrapper = select ? select.closest(".custom-select") : null;
         const panel = wrapper
@@ -61422,8 +61531,12 @@
 
         const allowances = getLeaveAllowances();
         const types = Object.keys(allowances);
+        /* A leave being edited keeps its type even where that type has since
+           been deleted. */
+        const edited = editedLeave();
+        if (edited && !types.includes(edited.type)) types.push(edited.type);
 
-        const previousValue = select.value;
+        const previousValue = chosen || select.value;
         const valueToSelect =
           previousValue && types.includes(previousValue)
             ? previousValue
@@ -61451,6 +61564,8 @@
         if (types.length > 0) {
           select.value = valueToSelect;
           if (triggerVal) triggerVal.textContent = valueToSelect;
+          if (window.rebuildCustomSelect)
+            rebuildCustomSelect("leave-type-select");
         } else {
           if (triggerVal) triggerVal.textContent = "No Types Available";
         }
@@ -61500,10 +61615,12 @@
 
         const takenEl = document.createElement("span");
         takenEl.className = "leave-stat-taken";
-        takenEl.textContent = String(balance.taken);
 
         const leftEl = document.createElement("span");
-        applyLeaveBalanceStat(leftEl, balance.total, balance.taken);
+        leftEl.className = "leave-stat-left";
+
+        const note = document.createElement("span");
+        note.className = "leave-balance-note";
 
         const ruleBtn = document.createElement("button");
         ruleBtn.type = "button";
@@ -61518,7 +61635,8 @@
         );
 
         stats.append(input, takenEl, leftEl);
-        row.append(typeCell, stats, ruleBtn);
+        row.append(typeCell, stats, note, ruleBtn);
+        applyLeaveBalanceStat(row, balance);
         return row;
       }
 
@@ -61570,6 +61688,15 @@
         const container = document.getElementById("leave-balances-list");
         if (!container) return;
         ensureLeaveBalanceDelegation(container);
+        /* A redraw for something synced in would close the keyboard on a
+           total being typed. */
+        const typing = document.activeElement;
+        if (
+          typing &&
+          typing.dataset.action === "leave-allowance" &&
+          container.contains(typing)
+        )
+          return;
 
         const book = leaveBook();
         const year = currentLeaveYear();
@@ -61579,7 +61706,7 @@
           frag.appendChild(
             buildLeaveBalanceRow(
               type,
-              leaveYearFor(book, type, year),
+              shownLeaveBalance(book, type, year),
               book.rules[type],
               year,
             ),
@@ -61589,37 +61716,93 @@
         container.replaceChildren(frag);
       };
 
+      /* The stored date of the leave the form is editing, or null when the
+         form adds a new one. */
+      let editingLeaveDate = null;
+
+      function editedLeave() {
+        return editingLeaveDate === null
+          ? undefined
+          : getLeaveDates().find((l) => l.date === editingLeaveDate);
+      }
+
+      function setLeaveForm(date) {
+        const input = DOM.leaveDateInput;
+        const p = date ? TimeZones.parseKey(date) : null;
+        editingLeaveDate = date;
+        if (date) input.dataset.dateKey = date;
+        else delete input.dataset.dateKey;
+        input.value = date ? formatDateKey(date, "full") : "";
+        DOM.leaveDatePicker.value = p
+          ? `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`
+          : "";
+        document.getElementById("leave-save-btn").textContent = date
+          ? "Save Changes"
+          : "Add Leave Entry";
+        document.getElementById("leave-cancel-edit-btn").style.display = date
+          ? "flex"
+          : "none";
+        const edited = editedLeave();
+        renderLeaveTypeDropdown(edited && edited.type);
+        renderLeaveDatesList();
+      }
+
+      window.startLeaveEdit = function (date) {
+        setLeaveForm(date);
+        DOM.leaveDateInput.scrollIntoView({ block: "center" });
+      };
+
+      window.endLeaveEdit = function () {
+        setLeaveForm(null);
+      };
+
       window.openLeaveModal = function () {
         switchLeaveTab("log");
-        renderLeaveTypeDropdown();
         DOM.leaveModal.style.display = "flex";
-        renderLeaveDatesList();
+        endLeaveEdit();
       };
 
       window.closeLeaveModal = function () {
         DOM.leaveModal.style.display = "none";
+        editingLeaveDate = null;
       };
 
+      /* Everything a leave day shows up on: its own list, the balances, the
+         logbook's rows, the week's figures and today's goal. Every change to
+         one ends here, one synced from another device included. */
+      function refreshLeaveViews() {
+        renderLeaveDatesList();
+        const balances = document.getElementById("leave-tab-btn-balance");
+        if (balances && balances.classList.contains("active"))
+          renderLeaveBalances();
+        renderInsights();
+        renderLogbook();
+        autoPopulateDailyGoal(state.activeDate);
+      }
+
+      /* Saves the form: a new leave, or the one being edited. An edit is
+         checked as if the old entry were already gone, and one that moves the
+         date is stored as a delete and an add, because the date is the
+         record's id. */
       window.addLeaveDate = function () {
         const input = DOM.leaveDateInput;
         // Force blur formatting first in case user hit Enter without blurring
         handleDateInputBlur({ target: input });
-        let val = storedTypedDate(input, "");
-        const typeSelect = DOM.leaveTypeSelect;
-        const leaveType = typeSelect ? typeSelect.value : "Casual";
+        const date = storedTypedDate(input, "");
+        const type = DOM.leaveTypeSelect ? DOM.leaveTypeSelect.value : "Casual";
 
-        if (!leaveType) {
+        if (!type) {
           showAppToast("Select a leave type first", "warning");
           return;
         }
 
-        if (!val) {
+        if (!date) {
           showAppToast("Select a valid date", "warning");
           return;
         }
 
         // Validates manual formats using the core date regex
-        if (!val.match(/^\d{2}\/\d{2}\/\d{2}$/)) {
+        if (!date.match(/^\d{2}\/\d{2}\/\d{2}$/)) {
           showAppToast(
             `Invalid format. Use ${dateOrderForm().label}`,
             "warning",
@@ -61627,15 +61810,14 @@
           return;
         }
 
-        const formattedDate = val;
+        const edited = editedLeave();
+        if (edited && edited.date === date && edited.type === type) {
+          endLeaveEdit();
+          return;
+        }
 
-        const currentLeaves = getLeaveDates();
-
-        // Handles duplication checks safely against both objects and legacy elements
-        const exists = currentLeaves.some(
-          (l) => (typeof l === "string" ? l : l.date) === formattedDate,
-        );
-        if (exists) {
+        const others = getLeaveDates().filter((l) => l !== edited);
+        if (others.some((l) => l.date === date)) {
           showAppToast("Date already marked as leave", "warning");
           return;
         }
@@ -61647,111 +61829,71 @@
            Counted in the year of the date being logged, not today's, so
            booking next January does not draw on this year's balance.
 
+           Later years are checked too: a day that is free this year may
+           already be booked in the next, carried forward.
+
            This is one half of the invariant. The other is the floor in
            updateLeaveAllowance, which stops an allowance being cut below what
            has already been taken against it; together they make a negative
            balance unreachable rather than merely discouraged. */
-        const balanceYear = getLeaveRecordYear(formattedDate);
-        const balance = getLeaveBalanceFor(leaveType, balanceYear);
-        if (balance && balance.left <= 0) {
-          const other = balanceYear !== currentLeaveYear();
+        const next = [...others, { date, type }];
+        const year = getLeaveRecordYear(date);
+        const short = leaveYearLeftShort(
+          leaveBook(),
+          leaveBook(next),
+          type,
+          year,
+        );
+        if (short === year) {
+          const { taken, total } = leaveYearFor(leaveBook(others), type, year);
+          const other = year !== currentLeaveYear();
           showAppToast(
-            balance.total === 0
+            total === 0
               ? other
-                ? `${leaveType} has no days in ${balanceYear}`
-                : `${leaveType} has no allowance — set one in Balances`
-              : `No ${leaveType} left${other ? ` in ${balanceYear}` : ""} — ${balance.taken} of ${balance.total} used`,
+                ? `${type} has no days in ${year}`
+                : `${type} has no allowance — set one in Balances`
+              : `No ${type} left${other ? ` in ${year}` : ""} — ${taken} of ${total} used`,
             "warning",
           );
           return;
         }
-
-        const before = leaveBook();
-        // Save as a leaf object record
-        currentLeaves.push({ date: formattedDate, type: leaveType });
-
-        /* The day may be free this year and still be spoken for: carried
-           forward, it can already be booked in the next. */
-        const short = leaveYearLeftShort(
-          before,
-          leaveBook(currentLeaves),
-          leaveType,
-          balanceYear + 1,
-        );
         if (short !== null) {
           showAppToast(
-            `That ${leaveType} day carries forward and is already booked in ${short}`,
+            `That ${type} day carries forward and is already booked in ${short}`,
             "warning",
           );
           return;
         }
 
-        currentLeaves.sort(
-          (a, b) =>
-            leaveSortKey(getLeaveRecordDate(a)) -
-            leaveSortKey(getLeaveRecordDate(b)),
-        );
-
-        if (!saveLeaveDates(currentLeaves)) {
+        if (!asUserDelete(() => saveLeaveDates(next))) {
           renderLeaveDatesList();
           showAppToast("Storage full — that leave day was not saved", "error");
           return;
         }
-        renderLeaveDatesList();
-        if (
-          document.getElementById("leave-tab-btn-balance") &&
-          document
-            .getElementById("leave-tab-btn-balance")
-            .classList.contains("active")
-        ) {
-          renderLeaveBalances();
-        }
-
-        /* The cache drop lives in persistLeaveRecords, which saveLeaveDates
-           above already went through. */
-        renderInsights();
-        renderLogbook();
-        autoPopulateDailyGoal(state.activeDate);
+        endLeaveEdit();
+        refreshLeaveViews();
 
         /* W8: leave on a day off changes no goal -- the day already asks what
            a day off asks -- and saying so where it is booked is the whole
            point of the decision. */
+        const done = `${edited ? "Changed" : "Added"} leave: ${formatDateKey(date, "full")}, ${type}`;
         showAppToast(
-          WorkWeek.isWorkDay(formattedDate)
-            ? `Added leave on ${formattedDate}`
-            : `Added leave on ${formattedDate} — ${WW_DAY_FULL_NAMES[WorkWeek.weekday(formattedDate)]} is already a day off, so no goal changes`,
+          WorkWeek.isWorkDay(date)
+            ? done
+            : `${done} — ${WW_DAY_FULL_NAMES[WorkWeek.weekday(date)]} is already a day off, so no goal changes`,
         );
-        input.value = "";
       };
 
-      window.removeLeaveDate = function (formattedDate) {
-        let currentLeaves = getLeaveDates();
-        currentLeaves = currentLeaves.filter((item) => {
-          const itemDate = typeof item === "string" ? item : item.date;
-          return itemDate !== formattedDate;
-        });
-        if (!asUserDelete(() => saveLeaveDates(currentLeaves))) {
+      window.removeLeaveDate = function (date) {
+        const kept = getLeaveDates().filter((l) => l.date !== date);
+        if (!asUserDelete(() => saveLeaveDates(kept))) {
           renderLeaveDatesList();
           showAppToast("Storage full — the leave day was not removed", "error");
           return;
         }
-        renderLeaveDatesList();
-        if (
-          document.getElementById("leave-tab-btn-balance") &&
-          document
-            .getElementById("leave-tab-btn-balance")
-            .classList.contains("active")
-        ) {
-          renderLeaveBalances();
-        }
-
-        /* As in addLeaveDate: saveLeaveDates -> persistLeaveRecords has
-           already dropped the derived caches. */
-        renderInsights();
-        renderLogbook();
-        autoPopulateDailyGoal(state.activeDate);
-
-        showAppToast(`Removed leave on ${formattedDate}`);
+        if (editingLeaveDate === date) endLeaveEdit();
+        refreshLeaveViews();
+        showAppToast(`Removed leave on ${formatDateKey(date, "full")}`);
       };
 
       /**
@@ -61761,7 +61903,11 @@
         const listContainer = DOM.leaveDatesList;
         if (!listContainer) return;
 
-        const currentLeaves = getLeaveDates();
+        /* Latest first, whatever order storage holds: a sync, a restore and an
+           entry made here each write their own. */
+        const currentLeaves = getLeaveDates().sort(
+          (a, b) => leaveSortKey(b.date) - leaveSortKey(a.date),
+        );
         const countEl = document.getElementById("leave-count");
         if (countEl) countEl.textContent = currentLeaves.length;
         if (currentLeaves.length === 0) {
@@ -61770,13 +61916,10 @@
         }
 
         let html = "";
-        currentLeaves.forEach((item) => {
-          const isLegacy = typeof item === "string";
-          const date = isLegacy ? item : item.date;
-          const type = isLegacy ? "Leave" : item.type;
+        currentLeaves.forEach(({ date, type }) => {
           /* Two different strings on purpose: the row SHOWS the date in the
-             chosen order, and the delete button carries the STORED key,
-             because that is what removeLeaveDate matches on (F1). */
+             chosen order, and its buttons carry the STORED key, because that
+             is what removeLeaveDate and startLeaveEdit match on (F1). */
           const safeDate = escapeHTML(formatDateKey(date, "full"));
           const safeKey = escapeHTML(date);
           const safeType = escapeHTML(type);
@@ -61787,14 +61930,19 @@
             : "badge-leave";
 
           html += `
-            <div class="leave-list-item">
-              <div style="display: flex; align-items: center; gap: 8px;">
+            <div class="leave-list-item${date === editingLeaveDate ? " is-editing" : ""}">
+              <div>
                 <span style="font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1;">${safeDate}</span>
                 <span class="badge ${badgeClass}">${safeType}</span>
               </div>
-              <button class="leave-delete-btn" data-action="remove-leave" data-date="${safeKey}" title="Remove Leave">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${getSprite("sprite-004")}</svg>
-              </button>
+              <div>
+                <button class="leave-edit-btn" data-action="edit-leave" data-date="${safeKey}" title="Edit Leave" aria-label="Edit leave on ${safeDate}">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${getSprite("sprite-041")}</svg>
+                </button>
+                <button class="leave-delete-btn" data-action="remove-leave" data-date="${safeKey}" title="Remove Leave" aria-label="Remove leave on ${safeDate}">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${getSprite("sprite-004")}</svg>
+                </button>
+              </div>
             </div>
           `;
         });
@@ -61803,8 +61951,11 @@
 
       if (DOM.leaveDatesList) {
         DOM.leaveDatesList.addEventListener("click", (e) => {
-          const btn = e.target.closest('button[data-action="remove-leave"]');
-          if (btn) removeLeaveDate(btn.dataset.date);
+          const btn = e.target.closest("button[data-action]");
+          if (!btn) return;
+          if (btn.dataset.action === "edit-leave")
+            startLeaveEdit(btn.dataset.date);
+          else removeLeaveDate(btn.dataset.date);
         });
       }
 
