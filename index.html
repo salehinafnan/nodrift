@@ -14082,6 +14082,9 @@
       .chat-tab-badge[hidden],
       .chat-tab [hidden],
       .chat-safety [hidden],
+      .help-tab-btn[hidden],
+      .help-tab-content[hidden],
+      .help-tab-content [hidden],
       #sync-chat-heading[hidden] {
         display: none !important;
       }
@@ -14112,8 +14115,35 @@
         font-variant-numeric: tabular-nums;
       }
 
+      /* White on SF Dark's blue is 3.3:1. */
+      :root[data-theme="sf-dark"]
+        :is(.chat-tab-badge, .chat-head-badge, .chat-unread) {
+        background: color-mix(in srgb, var(--accent-blue), black 20%);
+      }
+
       .chat-tab-badge {
         margin-left: 6px;
+      }
+
+      /* The accents are drawn for fills and large digits. As small text
+         they stop short of 4.5:1 on SF Light, so chat's are deepened toward
+         the text colour. */
+      .chat-tab,
+      .chat-safety {
+        --chat-ok: color-mix(in srgb, var(--accent-work), var(--text-main) 30%);
+        --chat-bad: color-mix(
+          in srgb,
+          var(--accent-break),
+          var(--text-main) 20%
+        );
+      }
+
+      :root[data-theme="sf-dark"] .chat-btn {
+        --emph-ink-shift: 20%;
+      }
+
+      :root[data-theme="sf-light"] .chat-btn.btn-warning-outline {
+        --emph-ink-shift: 50%;
       }
 
       .chat-tab {
@@ -14280,11 +14310,11 @@
       }
 
       .chat-note[data-tone="ok"] {
-        color: var(--accent-work);
+        color: var(--chat-ok);
       }
 
       .chat-note[data-tone="bad"] {
-        color: var(--accent-break);
+        color: var(--chat-bad);
       }
 
       .chat-switch-row {
@@ -14432,6 +14462,10 @@
       .chat-sub {
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      .chat-row[aria-current="true"] :is(.chat-when, .chat-sub) {
+        color: var(--text-main);
       }
 
       .chat-avatar {
@@ -14605,7 +14639,7 @@
       }
 
       .chat-msg.failed .chat-meta {
-        color: var(--accent-break);
+        color: var(--chat-bad);
         flex-wrap: wrap;
       }
 
@@ -14660,7 +14694,7 @@
       }
 
       .chat-count[data-over] {
-        color: var(--accent-break);
+        color: var(--chat-bad);
         font-weight: 600;
       }
 
@@ -14673,6 +14707,12 @@
         padding: 10px 8px 2px;
         color: var(--text-muted);
         text-align: center;
+      }
+
+      /* A dialog that was given the focus itself needs no ring: its first
+         stop is one Tab away. */
+      [role="dialog"][tabindex="-1"]:focus-visible {
+        outline: none;
       }
 
       .sr-chat {
@@ -14823,14 +14863,14 @@
       }
 
       .chat-menu-item[data-tone="danger"] {
-        color: var(--accent-break);
+        color: var(--chat-bad);
       }
 
       .chat-verified {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        color: var(--accent-work);
+        color: var(--chat-ok);
         font-size: var(--text-xs);
         font-weight: 600;
       }
@@ -14898,7 +14938,7 @@
         flex-direction: column;
         align-items: flex-start;
         gap: 8px;
-        color: var(--accent-break);
+        color: var(--chat-bad);
       }
 
       .chat-safety-alarm p {
@@ -15973,6 +16013,14 @@
           </button>
           <button
             class="help-tab-btn"
+            id="help-chat-btn"
+            onclick="switchHelpTab('help-chat', this)"
+            hidden
+          >
+            Chat
+          </button>
+          <button
+            class="help-tab-btn"
             onclick="switchHelpTab('help-data', this)"
           >
             Data &amp; Settings
@@ -16798,6 +16846,109 @@
             </p>
           </div>
 
+          <!-- Chat. Hidden, with its button and its shortcut, while chat is
+               not available: ChatUI keeps all three in step. -->
+          <div id="help-chat" class="help-tab-content" hidden>
+            <h4>What chat is</h4>
+            <p>
+              Messages between nodrift users, one to one, text only. You need to
+              be signed in, and nobody is on chat until they set it up. On a
+              computer it is the fourth tab on the right. On a phone or tablet
+              it is the chat button in the header.
+            </p>
+            <hr />
+            <h4>Setting it up</h4>
+            <ul>
+              <li>
+                <strong>Username.</strong> 3 to 20 letters, numbers or
+                underscores. The first change is free, then once every 7 days. A
+                name you leave is held for you for 30 days.
+              </li>
+              <li>
+                <strong>Visibility.</strong> While you are visible, other
+                visible people can find you under People and message you.
+                Hidden, you are not listed, your name is not shown to anyone,
+                and you can read but not send.
+              </li>
+              <li>
+                <strong>Password.</strong> Your nodrift password locks the
+                backup of your chat key, so signing in on another device opens
+                your chats there too. A device that was already signed in asks
+                for it once.
+              </li>
+            </ul>
+            <hr />
+            <h4>Messages last 24 hours</h4>
+            <p>
+              Every message disappears 24 hours after it was sent, from both
+              people's devices and from the server. <strong>Delete chat</strong>
+              in a chat's menu removes the whole conversation right away, for
+              both of you, and can't be undone. Chat messages are never part of
+              a JSON backup.
+            </p>
+            <hr />
+            <h4>What is private, and what is not</h4>
+            <ul>
+              <li>
+                <strong>Encrypted end to end.</strong> A message is encrypted on
+                your device and decrypted on the other person's. The database
+                only ever holds the encrypted form.
+              </li>
+              <li>
+                <strong>What the server can see.</strong> Usernames, who writes
+                to whom, when, roughly how long a message is, and who blocked
+                whom.
+              </li>
+              <li>
+                <strong>The limit of it.</strong> Your key's backup is locked
+                with the same password you sign in with. Whoever runs the
+                sign-in service could, in principle, capture that password and
+                read the last 24 hours. Someone who took over this site could
+                too, so keep passwords and other real secrets out of chat.
+              </li>
+              <li>
+                <strong>Copies.</strong> The person you write to can always keep
+                a copy or take a screenshot.
+              </li>
+            </ul>
+            <hr />
+            <h4>Safety codes</h4>
+            <p>
+              Open <strong>Safety code</strong> in a chat's menu and compare the
+              60 digits with the other person, face to face or on a call. If
+              they match, nobody is listening in, and you can mark them as
+              verified. A line in the chat tells you when someone's key changed,
+              which is normal after they reset their password. A red warning
+              means a key changed in a way that should not happen, and sending
+              stops until you have compared codes.
+            </p>
+            <hr />
+            <h4>If you reset your password</h4>
+            <p>
+              You get a new chat key. Messages from before the reset can then
+              only be read on a device that still holds the old key. Other
+              places show
+              <em>Sent before a key change</em> until they expire.
+            </p>
+            <hr />
+            <h4>Blocking and leaving</h4>
+            <ul>
+              <li>
+                <strong>Block</strong> stops messages both ways. The other
+                person is not told; they only see that you can't receive
+                messages. Unblock from the chat or from Chat settings.
+              </li>
+              <li>
+                <strong>Leave chat</strong>, in Chat settings, deletes your chat
+                profile and every conversation, for both sides. Your hours are
+                not touched. Deleting your nodrift account does the same.
+              </li>
+              <li>
+                <strong>Signing out</strong> removes chat from this device only.
+              </li>
+            </ul>
+          </div>
+
           <!-- Tab 6: Data & Settings -->
           <div id="help-data" class="help-tab-content">
             <h4>Backups</h4>
@@ -17150,6 +17301,9 @@
                 <code>Alt</code> + <code>1</code> / <code>2</code> /
                 <code>3</code> — jump to Insights, Logbook or Tasks.
               </li>
+              <li id="help-chat-key" hidden>
+                <code>Alt</code> + <code>4</code> — jump to Chat.
+              </li>
               <li>
                 <code>Alt</code> + <code>K</code> — open the Logbook, expand the
                 filters and put the cursor in the search box.
@@ -17259,6 +17413,8 @@
         class="modal-container modal-width-sm accent-warning"
         role="dialog"
         aria-modal="true"
+        aria-labelledby="confirm-title"
+        aria-describedby="confirm-desc"
       >
         <h3 id="confirm-title" class="modal-header warning">Confirm Action</h3>
         <p id="confirm-desc" class="modal-body-text">Are you sure?</p>
@@ -38956,8 +39112,19 @@
             closeConv(true);
             closeSafety();
           }
-          const head = document.getElementById("sync-chat-heading");
-          if (head) head.hidden = !ok;
+          for (const id of [
+            "sync-chat-heading",
+            "help-chat-btn",
+            "help-chat",
+            "help-chat-key",
+          ]) {
+            const el = document.getElementById(id);
+            if (el) el.hidden = !ok;
+          }
+          const helpBtn = document.getElementById("help-chat-btn");
+          if (!ok && helpBtn && helpBtn.classList.contains("active")) {
+            switchHelpTab("help-overview", helpBtn.parentElement.children[0]);
+          }
           const list = ok ? E.conversations() : [];
           arrivals(list);
           const n = list.reduce(
@@ -39007,6 +39174,35 @@
           if (pop && pop.classList.contains("show")) toggleSyncPopup();
           open();
           if (E.state === "ready" || E.state === "locked") openPane("settings");
+        }
+
+        // The guide, at its Chat part (from the first screen).
+        function openHelp() {
+          openHelpModal();
+          switchHelpTab("help-chat", document.getElementById("help-chat-btn"));
+          lendFocus("help-modal");
+        }
+
+        /* A dialog opened from chat takes the focus and gives it back to
+           whatever opened it (17.3). Left behind the dialog, the next Enter
+           would press that button again. A confirmation starts on Cancel, so
+           a held Enter cannot delete anything. */
+        function lendFocus(id) {
+          const modal = document.getElementById(id);
+          const from = document.activeElement;
+          if (!modal || modal.contains(from)) return;
+          const box = modal.querySelector('[role="dialog"]');
+          const to = id === "confirm-modal" && modal.querySelector("button");
+          if (!to) box.tabIndex = -1;
+          (to || box).focus({ preventScroll: true });
+          const seen = new MutationObserver(() => {
+            if (modal.style.display !== "none") return;
+            seen.disconnect();
+            const at = document.activeElement;
+            if (at && at !== document.body && !modal.contains(at)) return;
+            if (from.isConnected) from.focus({ preventScroll: true });
+          });
+          seen.observe(modal, { attributes: true, attributeFilter: ["style"] });
         }
 
         /* ── the phone shell's pane (17.1, 17.4) ──
@@ -39255,6 +39451,12 @@
                   text: "Message other nodrift users. Messages are end-to-end encrypted and disappear 24 hours after they're sent.",
                 }),
                 btn,
+                h("button", {
+                  class: "chat-link",
+                  type: "button",
+                  text: "What is private, and what is not",
+                  onclick: openHelp,
+                }),
               ),
             ),
           );
@@ -39817,7 +40019,10 @@
             row.badge.textContent = n > 99 ? "99+" : String(n);
             row.btn.setAttribute(
               "aria-label",
-              name + (n ? `, ${n} unread` : "") + (t ? `, ${t}` : ""),
+              name +
+                (n ? `, ${n} unread` : "") +
+                (t ? `, ${t}` : "") +
+                (sub ? `, ${sub}` : ""),
             );
             row.btn.setAttribute(
               "aria-current",
@@ -40407,6 +40612,7 @@
             true,
             "Delete for both",
           );
+          lendFocus("confirm-modal");
         }
 
         /* ── the safety code sheet (12.6, 17.2) ── */
@@ -40468,6 +40674,7 @@
             ),
           );
           modal.style.display = "flex";
+          lendFocus("chat-safety-modal");
           let code = null;
           try {
             code = await E.safetyCode(id);
@@ -41026,6 +41233,9 @@
               try {
                 await E.leave();
                 showAppToast("You left chat.", "info");
+                draw();
+                const first = shown && root.querySelector("[data-autofocus]");
+                if (first) first.focus({ preventScroll: true });
               } catch (e) {
                 showAppToast(errText(e), "error");
               }
@@ -41033,6 +41243,7 @@
             true,
             "Leave chat",
           );
+          lendFocus("confirm-modal");
         }
 
         /* ── wiring ── */
@@ -55218,7 +55429,10 @@
               const lastElement =
                 focusableElements[focusableElements.length - 1];
               if (e.shiftKey) {
-                if (document.activeElement === firstElement) {
+                if (
+                  document.activeElement === firstElement ||
+                  document.activeElement.matches('[role="dialog"]')
+                ) {
                   lastElement.focus();
                   e.preventDefault();
                 }
