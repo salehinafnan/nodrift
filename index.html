@@ -10975,7 +10975,12 @@
           padding: 1.15rem 1rem calc(1.1rem + var(--m-safe-bottom)) !important;
           box-shadow: var(--elev-3);
           z-index: calc(var(--z-overlay) - 1);
-          max-height: 85svh;
+          /* Over the keyboard, like every other sheet. */
+          margin-bottom: var(--m-kb-inset, 0px);
+          max-height: min(
+            85svh,
+            var(--vv-height, 100svh) - max(0px, var(--m-safe-top))
+          );
           overflow-y: auto;
           overscroll-behavior: contain;
           -webkit-overflow-scrolling: touch;
@@ -11883,7 +11888,10 @@
              a keyboard, collapsing this to `margin-bottom: 0; max-height: 88svh`
              -- the no-keyboard rendering is untouched. */
           margin-bottom: var(--m-kb-inset, 0px) !important;
-          max-height: min(88svh, var(--vv-height, 100svh)) !important;
+          max-height: min(
+            88svh,
+            var(--vv-height, 100svh) - max(0px, var(--m-safe-top))
+          ) !important;
           overflow-y: auto;
           overscroll-behavior: contain;
           -webkit-overflow-scrolling: touch;
@@ -15014,6 +15022,11 @@
           transition: transform var(--motion-slow) var(--ease-sheet);
         }
 
+        /* iOS can slide the bar up with the page and over a field. */
+        .kb-up #m-tabbar {
+          visibility: hidden;
+        }
+
         /* Over the keyboard: ChatUI's fit() sets top and height to the part
            of the screen left visible. The shadow is the pane's own colour,
            so nothing of the app shows around it while the keyboard moves. */
@@ -15053,6 +15066,38 @@
 
         .chat-layer .chat-head {
           gap: 6px;
+        }
+      }
+
+      /* The desktop layout over an on-screen keyboard: an iPad on its side.
+         A dialog is centred in the part of the screen left visible and
+         scrolls if it is taller; the inspector, with the chat and the panels
+         above its dock, takes that part too. */
+      @media (min-width: 1150px) {
+        .kb-up .modal-overlay {
+          padding-top: calc(20px + var(--vv-top, 0px));
+          padding-bottom: calc(20px + var(--m-kb-inset, 0px));
+        }
+
+        .kb-up .modal-container {
+          box-sizing: border-box;
+          max-height: 100%;
+          overflow-y: auto;
+        }
+
+        .kb-up .sidebar {
+          top: var(--vv-top, 0px);
+          align-self: start;
+          box-sizing: border-box;
+          height: calc(var(--vv-height, 100svh) - 16px);
+          margin-top: 8px;
+          margin-bottom: 8px;
+        }
+
+        .kb-up .idle-popup {
+          max-height: calc(
+            var(--vv-height, 100svh) - 16px - var(--tab-nav-height) - 21px
+          );
         }
       }
 
@@ -24256,6 +24301,23 @@
         return !!TOUCH_MEDIA && TOUCH_MEDIA.matches;
       }
       window.isTouchDevice = isTouchDevice;
+
+      /* Whether the on-screen keyboard is up: it shrinks the visual viewport
+         and leaves the layout alone. iOS also slides the visual viewport down
+         the page to show the field (offsetTop), so only the heights can tell.
+         Browser bars take less than 120px, a keyboard always more, and a
+         pinch zoom is neither. The root's clientHeight counts too: an
+         installed iOS app can leave innerHeight short after a keyboard. */
+      function layoutHeight() {
+        return Math.max(
+          window.innerHeight,
+          document.documentElement.clientHeight,
+        );
+      }
+      function keyboardUp() {
+        const vv = window.visualViewport;
+        return !!vv && vv.scale < 1.01 && layoutHeight() - vv.height > 120;
+      }
 
       /* The one reduced-motion test, same shape as the breakpoint above.
 
@@ -38951,7 +39013,6 @@
           hidden: "You're hidden, so your messages can't be sent.",
         };
         const TOASTS_KEY = "nodrift_chat_toasts"; // "off" turns toasts off
-        const KEYBOARD_MIN = 120; // px; browser bars take less, a keyboard more
 
         const E = window.ChatEngine;
         const root = document.getElementById("tab-chat");
@@ -39255,21 +39316,11 @@
            iOS also slides the page up to show the field, which took the
            header and the messages off the top. While it is up the pane takes
            exactly the part of the screen left visible, wherever that was
-           slid to. MobileShell calls this as the visible part changes. The
-           root's clientHeight counts too: an installed iOS app can leave
-           innerHeight short after a keyboard. */
+           slid to. MobileShell calls this as the visible part changes. */
         function fit() {
           const vv = window.visualViewport;
           if (!layer || !vv) return;
-          const full = Math.max(
-            window.innerHeight,
-            document.documentElement.clientHeight,
-          );
-          const up =
-            phone &&
-            !layer.hidden &&
-            vv.scale < 1.01 &&
-            full - vv.height > KEYBOARD_MIN;
+          const up = phone && !layer.hidden && keyboardUp();
           layer.style.top = up ? vv.offsetTop + "px" : "";
           layer.style.height = up ? vv.height + "px" : "";
           if (layer.classList.toggle("has-keyboard", up) === kbUp) return;
@@ -64883,45 +64934,61 @@
           document.documentElement.style.setProperty(name, value);
         }
 
-        /* Keyboard-height threshold. Browser chrome collapsing produces deltas
-           well under this; a soft keyboard never does. */
-        const KB_DETECT_MIN_PX = 120;
-
         /* `--vv-height` is left unset when no keyboard is up so that its CSS
            fallback (100svh) applies. Publishing the live visual-viewport height
            unconditionally would couple every consumer to iOS URL-bar collapse
            and make those boxes resize mid-scroll -- exactly what the stable svh
            unit exists to avoid. */
         function resetViewportInsets() {
-          writeViewportProp("--m-kb-inset", "0px");
-          if (_viewportProps["--vv-height"] !== undefined) {
-            delete _viewportProps["--vv-height"];
-            document.documentElement.style.removeProperty("--vv-height");
+          for (const name of Object.keys(_viewportProps)) {
+            delete _viewportProps[name];
+            document.documentElement.style.removeProperty(name);
           }
+          document.documentElement.classList.remove("kb-up");
         }
 
+        /* Not only in the phone shell: an iPad on its side has the desktop
+           layout and the same keyboard (html.kb-up in the stylesheet). */
         function updateKeyboardInset() {
-          // Bail BEFORE any CSSOM write.
-          if (!state.active) return;
-          if (window.ChatUI) ChatUI.viewportChanged();
           const vv = window.visualViewport;
-          if (!vv) {
+          if (window.ChatUI) ChatUI.viewportChanged();
+          if (!keyboardUp()) {
             resetViewportInsets();
             return;
           }
 
-          const occluded = Math.max(
+          /* How far the keyboard's top edge is above the bottom of the page.
+             Down to 0 once iOS has slid the page all the way up, when the
+             sheets already end at the keyboard and only their height has to
+             give, or their title and close button go off the top. */
+          const inset = Math.max(
             0,
-            window.innerHeight - vv.height - vv.offsetTop,
+            Math.round(layoutHeight() - vv.height - vv.offsetTop),
           );
-          const inset = occluded > KB_DETECT_MIN_PX ? Math.round(occluded) : 0;
+          const height = Math.round(vv.height) + "px";
+          const resized = _viewportProps["--vv-height"] !== height;
           writeViewportProp("--m-kb-inset", inset + "px");
+          writeViewportProp("--vv-height", height);
+          writeViewportProp("--vv-top", Math.round(vv.offsetTop) + "px");
+          document.documentElement.classList.add("kb-up");
+          if (resized) keepFieldInView();
+        }
 
-          if (inset > 0) {
-            writeViewportProp("--vv-height", Math.round(vv.height) + "px");
-          } else if (_viewportProps["--vv-height"] !== undefined) {
-            delete _viewportProps["--vv-height"];
-            document.documentElement.style.removeProperty("--vv-height");
+        // A sheet made shorter by the keyboard scrolls to the field in use.
+        function keepFieldInView() {
+          const field = document.activeElement;
+          if (!field || !field.matches("input, textarea")) return;
+          const sheet = field.closest(".modal-container, .idle-popup");
+          if (!sheet) return;
+          for (let el = field; el !== sheet; ) {
+            el = el.parentElement;
+            if (!/auto|scroll/.test(getComputedStyle(el).overflowY)) continue;
+            const f = field.getBoundingClientRect();
+            const s = el.getBoundingClientRect();
+            const over = f.bottom + 12 - s.bottom;
+            const under = s.top + 12 - f.top;
+            if (over > 0) el.scrollTop += over;
+            else if (under > 0) el.scrollTop -= under;
           }
         }
 
@@ -65520,7 +65587,7 @@
           // Blur leaves the inset stale on some Android keyboards. Gated here
           // as well as inside the callee so desktop does not even arm a timer.
           document.addEventListener("focusout", function () {
-            if (!state.active) return;
+            if (!_viewportProps["--vv-height"]) return;
             setTimeout(updateKeyboardInset, 50);
           });
 
