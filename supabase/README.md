@@ -1,8 +1,8 @@
 # Supabase schema
 
-Everything the sync backend consists of: three tables, three policies, five
-functions, two triggers. 0009–0013 add the chat on top of it. Apply
-`migrations/` in filename order.
+Everything the backend consists of. Sync is 0001–0008: three tables, three
+policies, five functions, two triggers. 0009–0013 add the chat on top of it.
+Apply `migrations/` in filename order.
 
 | File                                                                  | What it creates                                                                 |
 | :-------------------------------------------------------------------- | :------------------------------------------------------------------------------ |
@@ -77,17 +77,89 @@ Aside from this, `migrations/` is the complete database.
 0009–0013 can be applied while no client uses them. `chat_config` holds one
 row, and its `mode` starts as `off`: `chat_bootstrap` then answers
 `enabled: false`, every other chat function `CHAT_DISABLED`, and the app keeps
-chat hidden. `allowlist` admits only the
-users in `chat_allowlist`; `on` admits everyone. Switching back to `off` is the
-instant rollback and needs no deploy:
+chat hidden. `allowlist` admits only the users in `chat_allowlist`; `on` admits
+everyone. Switching back to `off` is the rollback and needs no deploy. The
+server refuses every chat call from that moment; an open app with nothing to
+send notices at its next request, which can be five minutes away.
 
 ```sql
-update public.chat_config set mode = 'off' where true;
+-- 'off' | 'allowlist' | 'on'
+update public.chat_config set mode = 'allowlist', updated_at = now() where true;
+
+insert into public.chat_allowlist (user_id)
+select id from auth.users where email = 'tester@example.com'
+on conflict do nothing;
 ```
 
 Unlike the tombstone prune, the chat purge is a migration (0013): messages
 live exactly 24 hours, and the job is part of that rule rather than upkeep.
 Reads stop serving a message at 24 hours whether or not the job has run.
+
+## How chat is protected
+
+The chat tables have RLS enabled and forced, **no policies**, and no grants to
+the API roles, so nothing reaches them through the Data API. The only way in is
+the `chat_*` functions: `security definer`, `search_path = ''`, executable by
+`authenticated` only, and each takes the caller from `auth.uid()`. Policies were
+turned down because almost every rule depends on somebody else's row. Whether A
+may write to B depends on B's visibility, B's blocks and B's key, and a policy
+that let A read those would give away what hiding and blocking exist to hide.
+
+The Supabase advisor therefore reports, and will keep reporting:
+
+- `rls_enabled_no_policy` (info) on the eleven chat tables. That is the design.
+- `authenticated_security_definer_function_executable` (warning) on the 19
+  `chat_*` functions. Also the design.
+- `unused_index` (info) on chat indexes until there is traffic.
+
+Anything else about chat is new and worth reading.
+
+What the tables hold is ciphertext, public keys, and a backup of each private
+key sealed under its owner's nodrift password. Usernames, who talks to whom,
+times and rough sizes are in the clear. The [main README](../README.md) says
+what that does and does not protect against.
+
+`chat_inbox_receive` (0012) lets a user listen to their own topic only. There is
+no insert policy, so no client can send a nudge; the functions do, with
+`realtime.send`. "Allow public access" in the Realtime settings has to stay on,
+because `SyncLive` uses a public channel.
+
+## Running chat
+
+```sql
+-- Change a limit without a migration (0 switches that action off), or go back
+-- to the defaults. The names are in chat_private.default_limits().
+update public.chat_config
+   set limits = limits || '{"send_per_minute": 60}' where true;
+update public.chat_config set limits = '{}' where true;
+
+-- Reserve a word in any username
+insert into chat_private.reserved_usernames (pattern, kind)
+values ('someword', 'contains') on conflict do nothing;
+
+-- Health. overdue_for_purge should be 0, or a few from the last minute.
+select pg_size_pretty(pg_database_size(current_database())) as db,
+       pg_size_pretty(pg_total_relation_size('public.chat_messages')) as messages,
+       (select count(*) from public.chat_profiles) as chat_users,
+       (select count(*) from public.chat_messages) as live_messages,
+       (select count(*) from public.chat_messages
+         where created_at <= now() - interval '24 hours') as overdue_for_purge;
+
+-- The purge job: runs by outcome, and the latest
+select d.status, count(*), max(d.end_time) as last_run
+  from cron.job_run_details d
+  join cron.job j on j.jobid = d.jobid
+ where j.jobname = 'chat-purge'
+ group by d.status;
+```
+
+**If the purge job stopped**, nobody sees expired messages, but their rows pile
+up. Re-run [0013_chat_cron.sql](migrations/0013_chat_cron.sql), which recreates
+the job, and clear the backlog once with `select chat_private.purge();`.
+
+**Once a month**: run the two health queries, look at the advisors, and check
+Supabase's usage page (Realtime messages, peak connections, database size) and
+Vercel's (Edge Requests, Fast Origin Transfer) against the free plans.
 
 ## The migrations the app does not need
 
@@ -142,11 +214,14 @@ the hard way: a column list the chain mishandles ends in a refused
 subscription or a fingerprint that stops varying, and both are just the
 fallback to polling.
 
-The CSP has to name the socket separately. `connect-src` lists the Supabase
-host twice, once as `https://` and once as `wss://`, because Chrome does not
-accept an `https://` source expression as covering `wss://` to the same host.
-Measured, not assumed: without the second origin the socket is blocked with
-`connect-src blocked wss://…` and the app quietly falls back to polling.
+The CSP has to name a socket's host separately from an HTTPS one: `connect-src`
+does not accept an `https://` source as covering `wss://` to the same host.
+Today it allows the app's own origin, which `/supabase` is rewritten from, plus
+the project's `wss://` host. The second is there for chat. A WebSocket does not
+pass the Vercel rewrite (it is answered with an HTTP 500), and `SyncLive` asks
+for `/supabase` only, so on the hosted app it falls back to the polling
+described above. `ChatLive` tries the same address first and then the project's
+host.
 
 ## Why the key in `index.html` is not a leak
 
@@ -156,9 +231,10 @@ downloads every byte it runs; there is no server-side place to keep a secret
 and nothing here is trying to.
 
 What actually protects the data is [0002_rls.sql](migrations/0002_rls.sql):
-RLS is `enable`d **and** `force`d on all three tables, and every policy is
+RLS is `enable`d **and** `force`d on all three sync tables, and every policy is
 scoped `to authenticated` with `user_id = auth.uid()`. A caller holding only
-the publishable key has no row it is permitted to read. `force` matters as
+the publishable key has no row it is permitted to read. (The chat tables have no
+policies at all; see [above](#how-chat-is-protected).) `force` matters as
 much as `enable` — without it the policies do not apply to the table owner,
 and a misconfigured service role reads every user's data.
 
@@ -198,6 +274,11 @@ authentication would then prove only that the caller is _a_ user rather than
 _that_ user. The cascade in [0001_schema.sql](migrations/0001_schema.sql) does
 the rest — all three tables reference `auth.users on delete cascade`, so
 removing the user removes the data with it.
+
+The chat tables cascade too. Before it deletes the user, the function also calls
+`chat_leave` with the caller's own token, which deletes their conversations for
+both people in the usual lock order. The cascade alone is safe too, so if that
+call fails, or the chat is not installed, the deletion goes ahead.
 
 ### Do not remove the function's own token check
 

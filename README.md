@@ -41,6 +41,7 @@
   - [Live handoff: a lease in Postgres](#live-handoff-a-lease-in-postgres)
   - [Two devices, two clocks](#two-devices-two-clocks)
   - [Time zones without moving history](#time-zones-without-moving-history)
+  - [Chat: sealed on the device, gone in a day](#chat-sealed-on-the-device-gone-in-a-day)
 - [Security model](#security-model)
 - [Run it yourself](#run-it-yourself)
 - [Repository layout](#repository-layout)
@@ -58,15 +59,15 @@ It is a web app with a Supabase backend for sync. Without an account it works on
 
 Timers are computed from saved wall-clock anchors instead of counted ticks, so background throttling, a sleeping laptop, a crashed tab, a changed system clock, midnight, a time zone change and a second device all resolve to the same number. The [How it works](#how-it-works) section explains how.
 
-| At a glance      |                                                                                                            |
-| :--------------- | :--------------------------------------------------------------------------------------------------------- |
-| **Runs on**      | Any current desktop or mobile browser. Installable to the home screen or dock as a PWA, and works offline  |
-| **Account**      | Optional. Email and password, to sync your devices                                                         |
-| **Your data**    | In your browser. When signed in, also in your own rows of a Postgres database, readable only by you        |
-| **Client**       | `index.html`, `sw.js`, `manifest.json`, `icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` |
-| **Dependencies** | No frameworks or SDKs. Two Google Fonts, with system fallbacks                                             |
-| **Backend**      | Supabase: three tables, five SQL functions, one edge function, all in [`supabase/`](supabase/README.md)    |
-| **License**      | [GPL-3.0](LICENSE)                                                                                         |
+| At a glance      |                                                                                                                                              |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Runs on**      | Any current desktop or mobile browser. Installable to the home screen or dock as a PWA, and works offline                                    |
+| **Account**      | Optional. Email and password, to sync your devices                                                                                           |
+| **Your data**    | In your browser. When signed in, also in your own rows of a Postgres database, readable only by you                                          |
+| **Client**       | `index.html`, `sw.js`, `manifest.json`, `icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`                                   |
+| **Dependencies** | No frameworks or SDKs. Two Google Fonts, with system fallbacks                                                                               |
+| **Backend**      | Supabase: three tables and five SQL functions for sync, a separate set for chat, one edge function, all in [`supabase/`](supabase/README.md) |
+| **License**      | [GPL-3.0](LICENSE)                                                                                                                           |
 
 ---
 
@@ -98,14 +99,14 @@ Times display as 12-hour or 24-hour, and dates as `MM/DD/YY`, `DD/MM/YY` or `YYY
 
 ### Protection that runs by itself
 
-- **Idle lock.** With no typing, clicking or scrolling past your threshold (1 hour by default), the timer pauses at your last input. When you return, nodrift shows exactly how long the gap was and asks whether it was work, break, or nothing.
-- **Sleep detection.** A laptop lid closing or a browser freezing the tab is caught on wake and gets the same question.
+- **Idle lock** (computers only). With no typing, clicking or scrolling past your threshold (1 hour by default), the timer pauses at your last input. When you return, nodrift shows exactly how long the gap was and asks whether it was work, break, or nothing.
+- **Sleep detection** (computers only). A laptop lid closing or a browser freezing the tab is caught on wake and gets the same question.
 - **Midnight rollover.** A shift still running at midnight in your work zone is filed under the day that ended, and the new day starts fresh.
 - **Accidental shifts.** Ending a shift under 60 seconds asks you to confirm first.
 - **One tab at a time.** A second tab cannot silently overwrite the first. It offers to take over instead.
 - **Storage failures are loud.** If the browser refuses to save (private mode, blocked storage, a full disk), a red **RAM Only** badge appears, the change that did not save says so, and the app tells you to export. When localStorage fills up, the logbook's spare copy there gives way to your own data first.
 
-Idle lock can be switched off, which is the better setting on a phone that sits in a pocket. Everything else always runs.
+The first two can be switched off together in Settings. Phones and tablets never use them: a phone sits in a pocket while its owner works, so there the timer runs until you stop it. Everything else always runs.
 
 <p align="center">
   <picture>
@@ -157,6 +158,18 @@ Sign in from the cloud button and this device keeps its shifts, tasks, leave, sa
 - **You can see what it is doing.** The sync panel shows each device, which one holds the session, the last push and pull, anything still waiting, and the measured clock offset. **Copy diagnostics** puts all of it on the clipboard.
 - **Leaving is clean.** _Sign out_ keeps this device's data. _Erase this device_ signs out and clears it here only. _Sign out everywhere_ signs out every device. Deleting the account removes it and every row it owns.
 
+### Chat
+
+Signed-in users can message each other, one to one, in plain text. Messages are end-to-end encrypted and disappear 24 hours after they are sent. Chat is behind a switch on the server, and while that is off the app shows no trace of it.
+
+- **Nobody is on it by default.** You join by picking a username and confirming your nodrift password. You are then either **visible**, listed under People for other visible users, or **hidden**: not listed, your name shown to nobody, able to read but not to send.
+- **24 hours, everywhere.** A message leaves the server and both people's devices a day after it was sent. **Delete chat** removes the whole conversation at once, for both people. Chat is never part of a backup file.
+- **Your password opens it on a new device.** Signing in is enough; there is no second passcode. [What that trades away](#chat-sealed-on-the-device-gone-in-a-day) is spelled out below.
+- **Safety codes.** Both people see the same 60 digits. Comparing them in person or on a call proves nobody has swapped a key in between.
+- **Block, leave, sign out.** Blocking stops messages both ways without telling the other person. Leaving chat deletes your chat profile and every conversation you were in. Signing out erases chat from that device.
+
+On a computer Chat is a fourth tab. On a phone or tablet it is a button in the header.
+
 ### Four themes, and a real phone layout
 
 <img alt="The same running shift in all four themes: SF Light, SF Dark, E-Ink and Vercel Dark" src="docs/assets/screenshots/themes.png" />
@@ -183,6 +196,7 @@ Shortcuts are ignored while you type in a field and while the idle prompt is wai
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>S</kbd>               | Download a JSON backup and open an email draft       |
 | <kbd>Alt</kbd> + <kbd>=</kbd> / <kbd>-</kbd>                | Raise or lower today's goal by 15 minutes            |
 | <kbd>Alt</kbd> + <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> | Insights, Logbook, Tasks                             |
+| <kbd>Alt</kbd> + <kbd>4</kbd>                               | Chat, when it is available                           |
 | <kbd>Alt</kbd> + <kbd>K</kbd>                               | Search the logbook                                   |
 | <kbd>Alt</kbd> + <kbd>N</kbd>                               | Add a shift by hand                                  |
 | <kbd>Alt</kbd> + <kbd>T</kbd>                               | Next theme                                           |
@@ -354,6 +368,22 @@ Three kinds of time are kept strictly apart:
 
 A running shift carries the zone it started in, so changing the work zone mid-shift (on this device or another) never moves its midnight. The change waits until the shift ends. Records from before time zones existed are read in their original zone forever instead of being rewritten, because rewriting them would restamp and re-upload the whole logbook. Midnight is computed from the zone's own rules, which is exact for half-hour and 45-minute offsets, for daylight-saving days, and for zones west of UTC−8, all of which the previous approach got wrong.
 
+### Chat: sealed on the device, gone in a day
+
+Chat shares the account and the page with the tracker and nothing else. It has its own tables, its own IndexedDB database and its own socket, and no chat code runs in the timer's path.
+
+**What is encrypted.** Each person has a P-256 key pair, made in the browser with WebCrypto. A message is padded, then sealed with AES-256-GCM under a key derived from the two people's keys, and bound to its conversation, sender, recipient and key versions, so a stored message cannot be moved or re-attributed. The private key is stored on the device as a non-extractable `CryptoKey`: the page can use it but cannot read it out.
+
+**What is not.** The server has to route messages, so it knows usernames, who writes to whom, when, the size of a message to the nearest 64 bytes, visibility, and who blocked whom.
+
+**The key backup, and what it trades away.** So that signing in on a new device is enough, the private key is also stored on the server, sealed under your nodrift password (PBKDF2-SHA256, 600,000 rounds). The database never receives the password. Supabase Auth does, at every sign-in, through the Vercel proxy. Whoever controls either of those could capture a password, open that person's backup and read their last 24 hours of messages, and a weak password could be guessed from a leaked backup. A separate chat passcode would close that gap and cost a second thing to remember; for this app the simpler sign-in won. As with any encryption in a web page, whoever controls the page that is served controls everything in it. There is no forward secrecy: the 24-hour limit is what bounds an exposure.
+
+**24 hours, enforced three times.** Every read on the server leaves out older messages, a job deletes their rows every minute, and each device deletes its own copy by the server's clock, including on a device that was offline when the time came. If the job stops, only the physical delete is late, never what anyone sees. Deleting a conversation, leaving chat or deleting the account removes the rows for both people straight away.
+
+**A changed key is never silent.** Each device remembers the keys it has seen. A new key after a password reset puts a line in the conversation. A different key under a version already seen should be impossible, so it raises a warning and blocks sending until the codes have been compared.
+
+**Delivery does not depend on the socket.** A message is fetched by polling over HTTPS, and the socket only says "look now": its payload is a counter and an id, never content or a name. The live channel tries this app's own origin, then the project's `wss://` host, then does without. On a network that blocks both, chat still works, checking every 5 seconds in an open conversation and every 30 in the list.
+
 ---
 
 ## Security model
@@ -362,9 +392,13 @@ A running shift carries the zone it started in, so changing the work zone mid-sh
 
 **An exported CSV is a document somebody else opens.** Every cell goes through `csvCell()`, which doubles quotes and neutralises anything a spreadsheet would evaluate as a formula. Plain numbers are left alone so the columns still sum.
 
-**The CSP is shaped around a single file.** `script-src` has to allow `'unsafe-inline'`, because the whole app is one inline script, so the policy is not a defence against an injection bug (the two rules above are). What it does close is `connect-src`, which names exactly one Supabase host (over `https:` and `wss:`), and `base-uri`, `form-action` and `object-src`, which do not inherit from `default-src`. An injected `<base>` would silently repoint every relative URL, and an injected `<form>` could post the page's contents elsewhere with no script at all. Clickjacking is handled by `X-Frame-Options` in [`vercel.json`](vercel.json), since browsers ignore `frame-ancestors` in a `<meta>` tag. That file also sets `nosniff`, `Referrer-Policy`, HSTS and a restrictive `Permissions-Policy`.
+**The CSP is shaped around a single file.** `script-src` has to allow `'unsafe-inline'`, because the whole app is one inline script, so the policy is not a defence against an injection bug (the two rules above are). What it does close is `connect-src`, which allows this origin and one `wss:` host, and `base-uri`, `form-action` and `object-src`, which do not inherit from `default-src`. An injected `<base>` would silently repoint every relative URL, and an injected `<form>` could post the page's contents elsewhere with no script at all. Clickjacking is handled by `X-Frame-Options` in [`vercel.json`](vercel.json), since browsers ignore `frame-ancestors` in a `<meta>` tag.
 
-**The key in the page is public by design.** `SUPABASE_ANON_KEY` is a publishable key: it names the project and authorises nothing. Row-level security does the protecting. It is enabled **and forced** on every table (forced means it binds the table owner too), and every policy is scoped to `authenticated` with `user_id = auth.uid()`. A caller holding only the key can read no rows at all. See [`0002_rls.sql`](supabase/migrations/0002_rls.sql).
+Every HTTPS call goes to `/supabase` on the app's own origin, and [`vercel.json`](vercel.json) rewrites it to the project, which keeps the app working on networks that block `supabase.co`. A WebSocket does not pass that rewrite, so chat's live channel is the one thing allowed to name the project's host directly. That file also sets `nosniff`, `Referrer-Policy`, HSTS and a restrictive `Permissions-Policy`.
+
+**Chat text is never markup.** A message is cleaned on the way in and again on the way out (emoji, control characters and text-direction overrides are removed), and drawn as a text node. Links are not made clickable.
+
+**The key in the page is public by design.** `SUPABASE_ANON_KEY` is a publishable key: it names the project and authorises nothing. Row-level security does the protecting. It is enabled **and forced** on every table (forced means it binds the table owner too), and every policy is scoped to `authenticated` with `user_id = auth.uid()`. A caller holding only the key can read no rows at all. See [`0002_rls.sql`](supabase/migrations/0002_rls.sql). The chat tables go further: they have no policies at all, so even a signed-in user cannot touch them except through the `chat_*` functions, which check visibility, blocks and membership.
 
 **The one secret lives in one place.** The service-role key exists only in the `delete-account` edge function's environment, injected by Supabase. That function takes the user id from the verified token, never from the request body, and checks the token itself even though the gateway already did, because the publishable key is also a valid token for this project. The full reasoning, with measurements, is in [`supabase/README.md`](supabase/README.md).
 
@@ -404,9 +438,10 @@ Browser storage belongs to one origin, so moving to a new domain means exporting
 Out of the box the app points at the author's Supabase project. To use your own:
 
 1. Create a Supabase project and enable email sign-in. For public sign-ups, configure custom SMTP, since the built-in sender allows only a few emails an hour and confirmation and password reset both use emailed codes.
-2. Run [`supabase/migrations/`](supabase/migrations) in filename order in the SQL editor. `0006` and `0007` (realtime) are optional. Every file is idempotent.
+2. Run [`supabase/migrations/`](supabase/migrations) in filename order in the SQL editor. `0006` and `0007` (realtime) are optional, and so are `0009` to `0013` (chat, which needs the `pg_cron` extension): without them the app simply has no Chat. Every file is idempotent.
 3. Deploy the account-deletion function: `npx supabase functions deploy delete-account --project-ref <ref>`.
-4. In `index.html`, change `SUPABASE_ANON_KEY`, and in `vercel.json` point the `/supabase/:match*` rewrite at your project's `https://<project-ref>.supabase.co`. The browser only ever calls `/supabase` on the app's own origin; run `vercel dev` locally so the rewrite applies.
+4. In `index.html`, change `SUPABASE_ANON_KEY`, and in `vercel.json` point the `/supabase/:match*` rewrite at your project's `https://<project-ref>.supabase.co`. The browser only ever calls `/supabase` on the app's own origin; run `vercel dev` locally so the rewrite applies. For chat's live channel, also replace the `wss://` host in the page's CSP and in `ChatLive`.
+5. To turn chat on, set its mode as described in [`supabase/README.md`](supabase/README.md#chat-is-off-until-it-is-switched-on). It starts off.
 
 [`supabase/README.md`](supabase/README.md) explains every table, policy and function, and why each one is shaped the way it is.
 
@@ -426,8 +461,8 @@ nodrift/
 ├── apple-touch-icon.png    The icon Safari uses for bookmarks and the home screen
 ├── vercel.json             Security headers for the hosted copy
 ├── supabase/
-│   ├── README.md           The sync backend, explained
-│   ├── migrations/         0001–0008: schema, RLS, functions, lease, realtime
+│   ├── README.md           The backend, explained
+│   ├── migrations/         0001–0008: sync. 0009–0013: chat
 │   └── functions/
 │       └── delete-account/ Edge function that deletes an account
 └── docs/
@@ -436,7 +471,7 @@ nodrift/
         └── diagrams/       Diagram sources (.mmd) and their renders
 ```
 
-Inside `index.html`, the script is organised into twenty numbered sections, from state and DOM bindings through the clock policy, the IndexedDB engine, the multi-tab lock, timers, rendering, idle auditing, the virtualised logbook and backups, to initialisation. Self-contained modules sit between them, each an IIFE with a small API on `window`: `WorkWeek`, `TimeZones`, `ZoneCatalog`, `ZonePicker`, `Sync`, `SyncNet`, `SyncEngine`, `SessionLease`, `SyncLive` and `MobileShell`. Formatting follows [Prettier](https://prettier.io) with CRLF line endings, which [`.gitattributes`](.gitattributes) enforces for every clone.
+Inside `index.html`, the script is organised into twenty numbered sections, from state and DOM bindings through the clock policy, the IndexedDB engine, the multi-tab lock, timers, rendering, idle auditing, the virtualised logbook and backups, to initialisation. Self-contained modules sit between them, each an IIFE with a small API on `window`: `WorkWeek`, `TimeZones`, `ZoneCatalog`, `ZonePicker`, `Sync`, `SyncNet`, `SyncEngine`, `SessionLease`, `SyncLive` and `MobileShell`, and for chat `ChatText`, `ChatCrypto`, `ChatStore`, `ChatNet`, `ChatEngine`, `ChatLive` and `ChatUI`. Formatting follows [Prettier](https://prettier.io) with CRLF line endings, which [`.gitattributes`](.gitattributes) enforces for every clone.
 
 There is no automated test suite in this repository. Behaviour was verified with a separate harness that drives the real app in headless Chrome, including multi-device and clock-skew scenarios against a live test database. That harness is deliberately kept out of the repository because it holds a test account's fixtures.
 
