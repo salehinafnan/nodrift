@@ -14660,6 +14660,7 @@
         display: flex;
         align-items: flex-end;
         gap: 8px;
+        padding: 0 3px; /* room for the focus ring, which the tab clips */
       }
 
       .chat-tab textarea.chat-input {
@@ -14992,13 +14993,12 @@
           top: 0;
           left: 0;
           right: 0;
-          bottom: var(--m-kb-inset, 0px);
+          bottom: 0;
           /* Over the tab bar, under the sheet and every dialog. */
           z-index: calc(var(--z-overlay) - 3);
           box-sizing: border-box;
           padding: calc(var(--m-safe-top) + 10px)
-            calc(var(--m-safe-right) + 12px)
-            max(8px, calc(var(--m-safe-bottom) + 8px - var(--m-kb-inset, 0px)))
+            calc(var(--m-safe-right) + 12px) calc(var(--m-safe-bottom) + 8px)
             calc(var(--m-safe-left) + 12px);
           background: var(--surface-under);
           transform: translateX(100%);
@@ -15012,6 +15012,22 @@
           transform: none;
           visibility: visible;
           transition: transform var(--motion-slow) var(--ease-sheet);
+        }
+
+        /* Over the keyboard: ChatUI's fit() sets top and height to the part
+           of the screen left visible. The shadow is the pane's own colour,
+           so nothing of the app shows around it while the keyboard moves. */
+        body.m-shell .chat-layer.has-keyboard {
+          bottom: auto;
+          padding-bottom: 8px;
+        }
+
+        body.m-shell .chat-layer.has-keyboard.is-open {
+          box-shadow: 0 0 0 100vmax var(--surface-under);
+        }
+
+        .chat-layer :is(.chat-log, .chat-list, .chat-center) {
+          overscroll-behavior: contain;
         }
 
         .chat-layer > .chat-tab {
@@ -38935,6 +38951,7 @@
           hidden: "You're hidden, so your messages can't be sent.",
         };
         const TOASTS_KEY = "nodrift_chat_toasts"; // "off" turns toasts off
+        const KEYBOARD_MIN = 120; // px; browser bars take less, a keyboard more
 
         const E = window.ChatEngine;
         const root = document.getElementById("tab-chat");
@@ -38954,6 +38971,7 @@
         let pushed = false; // our history entry is the current one
         let backing = false; // a history.back() of ours is on its way
         let escModal = false;
+        let kbUp = false; // the pane is fitted above the keyboard
         let available = false;
         let shown = false;
         let drawn = null; // "intro" | "setup" | "split"
@@ -39233,6 +39251,47 @@
           }
         }
 
+        /* The on-screen keyboard covers the page instead of resizing it, and
+           iOS also slides the page up to show the field, which took the
+           header and the messages off the top. While it is up the pane takes
+           exactly the part of the screen left visible, wherever that was
+           slid to. MobileShell calls this as the visible part changes. The
+           root's clientHeight counts too: an installed iOS app can leave
+           innerHeight short after a keyboard. */
+        function fit() {
+          const vv = window.visualViewport;
+          if (!layer || !vv) return;
+          const full = Math.max(
+            window.innerHeight,
+            document.documentElement.clientHeight,
+          );
+          const up =
+            phone &&
+            !layer.hidden &&
+            vv.scale < 1.01 &&
+            full - vv.height > KEYBOARD_MIN;
+          layer.style.top = up ? vv.offsetTop + "px" : "";
+          layer.style.height = up ? vv.height + "px" : "";
+          if (layer.classList.toggle("has-keyboard", up) === kbUp) return;
+          kbUp = up;
+          const set = up ? "addEventListener" : "removeEventListener";
+          layer[set]("touchmove", holdPage, { passive: false });
+        }
+
+        // A drag where nothing can scroll would slide the page itself.
+        function holdPage(e) {
+          if (e.target.closest("textarea, input")) return;
+          for (let el = e.target; el && el !== layer; el = el.parentElement) {
+            if (
+              el.scrollHeight > el.clientHeight &&
+              /auto|scroll/.test(getComputedStyle(el).overflowY)
+            ) {
+              return;
+            }
+          }
+          e.preventDefault();
+        }
+
         function openLayer() {
           if (!phone || !available || layerOpen) return;
           layerOpen = true;
@@ -39241,6 +39300,7 @@
             MobileShell.closeSheet();
           }
           layer.hidden = false;
+          fit();
           void layer.offsetWidth; // so the slide starts off screen
           layer.classList.add("is-open");
           headBtn.setAttribute("aria-expanded", "true");
@@ -40123,8 +40183,12 @@
             tabindex: "0",
           });
           els.log.addEventListener("scroll", () => {
+            if (els.log && els.log.clientHeight) logBelow = below();
             if (atBottom()) read(c.id);
           });
+          logBelow = 0;
+          logSize.disconnect();
+          logSize.observe(els.log);
           els.composer = buildComposer(c);
           els.convAv = avatar(c);
           els.convVerified = h(
@@ -40161,9 +40225,18 @@
           }
         }
 
-        const atBottom = () =>
-          !els.log ||
-          els.log.scrollHeight - els.log.scrollTop - els.log.clientHeight < 48;
+        const below = () =>
+          els.log.scrollHeight - els.log.scrollTop - els.log.clientHeight;
+        const atBottom = () => !els.log || below() < 48;
+
+        /* When the keyboard or a taller message box takes room from the log,
+           what was at its bottom edge stays there. */
+        let logBelow = 0;
+        const logSize = new ResizeObserver(() => {
+          const log = els.log;
+          if (!log || !log.clientHeight) return;
+          log.scrollTop = log.scrollHeight - log.clientHeight - logBelow;
+        });
 
         // Read up to the newest message while it is on screen (16.8).
         function read(id) {
@@ -40272,6 +40345,7 @@
           log.scrollTop = stick
             ? log.scrollHeight
             : log.scrollHeight - fromBottom;
+          logBelow = below();
           if (stick) read(c.id);
         }
 
@@ -40449,6 +40523,8 @@
             e.preventDefault();
             go();
           });
+          // The message box keeps the focus, so the keyboard stays up.
+          send.addEventListener("mousedown", (e) => e.preventDefault());
           send.addEventListener("click", go);
           ta.addEventListener("focus", () => read(c.id));
           refresh();
@@ -41279,6 +41355,7 @@
           closeSafety,
           tabChanged,
           shellChanged,
+          viewportChanged: fit,
         };
       })();
       window.ChatUI = ChatUI;
@@ -64826,6 +64903,7 @@
         function updateKeyboardInset() {
           // Bail BEFORE any CSSOM write.
           if (!state.active) return;
+          if (window.ChatUI) ChatUI.viewportChanged();
           const vv = window.visualViewport;
           if (!vv) {
             resetViewportInsets();
