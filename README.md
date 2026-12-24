@@ -91,6 +91,12 @@ The daily goal fills itself in to keep you on pace for your weekly target (40 ho
 
 Pick any mix of the seven days as work days, and start the week on Monday, Sunday or Saturday. The weekly goal is shared equally between your work days. A day off has its own goal (three quarters of a work day unless you set one, and `0` means it asks nothing), and you choose whether day-off hours count toward the week. A shortfall can land on the next work day or be spread across the rest of the week. Every change applies from the current week onward. Weeks that have ended keep the schedule, target and result they had, because the schedule carries its own history.
 
+### Earned days off
+
+For anyone who is given a day off after finishing the week's hours early. Turn on **I can earn days off** in the work week settings and there is nothing else to set up: no fixed day, no pattern. When a week is within 2 hours of its goal with a work day still to come, or a work day has gone by empty, a small card asks whether that is the day off. The hours only decide when nodrift asks; you can record a day at any total.
+
+A day **taken** keeps the week's goal and shares it over the other work days (40 hours with one day earned asks 10 on each of the other four), and covers up to one work day if the week ends a little short. A day **saved** sets that week's extra hours aside for later instead of showing them as overtime, and the week you take it asks for one work day less. If you are called in on a day off, starting a shift offers to save it. Saved days have to be taken in the year they were earned, with one reminder in December, and earned days never count as leave.
+
 ### Two clocks, any time zone
 
 nodrift keeps a **work time zone**, the one your team reports in, and a **local time zone**, where you actually are. The work zone decides what "today" is, when midnight falls and which date a shift is filed under. The local zone drives the second clock and the finish estimate, and it can follow the device as you travel. Every record remembers the zone it was filed in, so changing zones never moves a past shift. If a shift was filed in the wrong zone, the edit dialog can move it, either keeping the real moment it happened or keeping the times as written. A preview shows both readings before you save.

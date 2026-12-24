@@ -4055,7 +4055,8 @@
         --seg-index: 1;
       }
 
-      .tab-nav:has(> .tab-btn:nth-child(3).active) {
+      .tab-nav:has(> .tab-btn:nth-child(3).active),
+      .adjust-segmented-control:has(> .adjust-seg-btn:nth-child(3).active) {
         --seg-index: 2;
       }
 
@@ -5036,6 +5037,10 @@
 
       .log-row.is-leave-holiday {
         --leave-accent: var(--accent-work);
+      }
+
+      .log-row.is-leave-earned {
+        --leave-accent: var(--accent-blue);
       }
 
       @media (hover: hover) and (pointer: fine) {
@@ -8911,6 +8916,8 @@
       .badge-leave-sick,
       .badge-leave-casual,
       .badge-leave-holiday,
+      .badge-leave-earned,
+      .badge-saved,
       .badge-state,
       .badge-trend-ahead,
       .badge-trend-behind {
@@ -8951,6 +8958,28 @@
 
       .badge-leave-holiday {
         --badge-accent: var(--accent-work);
+      }
+
+      /* A day off the hours earned, and one saved for later. The blue of
+         "Day off", because that is what they are; the greens, reds and
+         ambers are the leave a company grants. */
+      .badge-leave-earned,
+      .badge-saved {
+        --badge-accent: var(--accent-blue);
+      }
+
+      /* A row's shift count with a saved day after it, and perhaps the
+         days off worked between them: wrapped lines of badges start level
+         with the count and keep clear of each other. */
+      .breakdown-row-notes {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+      }
+
+      .breakdown-row-notes > .badge {
+        margin-left: 0;
       }
 
       /* A state, not a category, and drawn to say so. It sits directly
@@ -9058,6 +9087,21 @@
         display: flex;
         align-items: center;
         gap: 8px;
+      }
+
+      /* What a saved day is good for, beside its badge. Gives way before the
+         date and the badge do. */
+      .leave-list-note {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: var(--text-2xs);
+        color: var(--text-muted);
+      }
+
+      .leave-list-item > div:first-child {
+        min-width: 0;
       }
 
       .leave-section-sep {
@@ -9198,6 +9242,51 @@
         -webkit-appearance: none;
         appearance: none;
         margin: 0;
+      }
+
+      /* The earned days' row. Its total is counted, not typed, and it is not
+         a type anyone can delete, so two of the row's cells hold the place
+         of a control without one: the total is the size of the box it stands
+         in for, and like it does not shrink, or the figures beside it would
+         fall out of their columns. */
+      .leave-stat-total {
+        flex: 0 0 40px;
+        line-height: 26px;
+        text-align: center;
+        font-weight: 600;
+      }
+
+      .leave-balance-delete-gap {
+        width: 20px;
+        flex-shrink: 0;
+      }
+
+      /* How an earned day is logged: three short answers and a line that says
+         what the chosen one does. */
+      .earned-form {
+        margin-top: var(--space-3);
+      }
+
+      .earned-form[hidden] {
+        display: none;
+      }
+
+      .earned-form .adjust-segmented-control {
+        --seg-count: 3;
+      }
+
+      .earned-form .adjust-seg-btn {
+        min-width: 0;
+        padding: 0 4px;
+        white-space: nowrap;
+      }
+
+      .earned-hint {
+        margin: var(--space-2) 0 0;
+        min-height: 2.8em;
+        font-size: var(--text-2xs);
+        line-height: 1.4;
+        color: var(--text-muted);
       }
 
       .leave-stat-taken {
@@ -13245,6 +13334,7 @@
       /* A break past the reminder's limit. Floats over the top of the stage
          so the timers never move for it. */
       .break-nudge {
+        --nudge-accent: var(--accent-break);
         display: none;
         position: absolute;
         z-index: 5;
@@ -13254,11 +13344,11 @@
         width: min(calc(100% - 2 * var(--shell-inset, 16px)), 34rem);
         padding: 0.9rem 1rem;
         border: 1px solid
-          color-mix(in srgb, var(--accent-break) 40%, transparent);
+          color-mix(in srgb, var(--nudge-accent) 40%, transparent);
         border-radius: var(--radius-lg);
         background: color-mix(
           in srgb,
-          var(--accent-break) 12%,
+          var(--nudge-accent) 12%,
           var(--panel-bg)
         );
         box-shadow: var(--elev-2);
@@ -13290,8 +13380,8 @@
         width: 2.1rem;
         height: 2.1rem;
         border-radius: 50%;
-        color: var(--accent-break);
-        background: color-mix(in srgb, var(--accent-break) 20%, transparent);
+        color: var(--nudge-accent);
+        background: color-mix(in srgb, var(--nudge-accent) 20%, transparent);
       }
 
       .break-nudge-text {
@@ -13323,6 +13413,27 @@
       .break-nudge-actions button {
         min-height: 40px;
         white-space: nowrap;
+      }
+
+      /* The question about an earned day off: the break reminder's card in
+         the colour a day off wears everywhere else. Three answers sit in a
+         row, and on a phone the likeliest one takes a line of its own. */
+      .earned-nudge {
+        --nudge-accent: var(--accent-blue);
+      }
+
+      .break-nudge-actions:has(> button:nth-child(3)) {
+        grid-template-columns: repeat(3, 1fr);
+      }
+
+      @media (max-width: 560px) {
+        .break-nudge-actions:has(> button:nth-child(3)) {
+          grid-template-columns: 1fr 1fr;
+        }
+
+        .break-nudge-actions > button:nth-child(3) {
+          grid-column: 1 / -1;
+        }
       }
 
       /* The timeline. */
@@ -13822,7 +13933,8 @@
           padding: 0.65rem 0.8rem;
         }
 
-        .break-nudge-body {
+        /* Not on the earned-day card, whose second line is the question. */
+        .break-nudge:not(.earned-nudge) .break-nudge-body {
           display: none;
         }
 
@@ -16505,6 +16617,11 @@
                 shared across the work days you have left instead — Tuesday to
                 Friday each ask 9½.
               </li>
+              <li>
+                <strong>I can earn days off.</strong> For anyone who is given a
+                day off after finishing the week's hours early. See
+                <strong>Earned days off</strong> below.
+              </li>
             </ul>
             <p>
               Every change applies from the <strong>current week</strong> and
@@ -16519,6 +16636,43 @@
               work days at all, and choosing so few that one of them would be
               asked for more than 24 hours.
             </p>
+            <hr />
+            <h4>Earned days off</h4>
+            <p>
+              If you sometimes finish the week's hours in fewer days and get a
+              day off for it, turn on <strong>I can earn days off</strong> in
+              the Work week card. There is no day or pattern to set: nodrift
+              asks, and you say what happened.
+            </p>
+            <ul>
+              <li>
+                <strong>When it asks.</strong> After you end a shift within 2
+                hours of your weekly goal with a work day still to come, or when
+                a work day has gone by with no shift and no leave. You can
+                answer <strong>Take</strong>, <strong>Save for later</strong> or
+                no. Each question is asked once, and you can add a day yourself
+                at any total from the <strong>Leaves</strong> window.
+              </li>
+              <li>
+                <strong>Taking the day.</strong> The week keeps its goal, shared
+                over its other work days: 40 hours with one day earned asks 10
+                on each of the other four. If the week ends a little short, the
+                day off covers it, up to one work day's hours, and the week
+                counts as met.
+              </li>
+              <li>
+                <strong>Saving it for later.</strong> For a week you had to work
+                anyway. That week's extra hours, up to one work day's, are set
+                aside for the day off and no longer show as overtime. The week
+                you take it asks for one work day less. A saved day has to be
+                taken by 31 December of the year it was earned, and nodrift
+                reminds you once in December.
+              </li>
+              <li>
+                <strong>Called in after all?</strong> Start your shift as usual
+                and nodrift offers to save the day instead.
+              </li>
+            </ul>
             <hr />
             <h4>Locked goals and split shifts</h4>
             <p>
@@ -16829,7 +16983,8 @@
               </li>
               <li>
                 The bottom-left corner shows your year-to-date work hours and how
-                many leave days you have used.
+                many leave days you have used. Earned days off are not counted as
+                leave.
               </li>
             </ul>
           </div>
@@ -16953,6 +17108,14 @@
                 on 1 January and follow any late change to last year's leave.
                 Leave you book now for next year out of those days counts as
                 used straight away.
+              </li>
+              <li>
+                <strong>Earned day off</strong> — a type of its own once
+                <strong>I can earn days off</strong> is on in the Work week
+                card. Choose <strong>Take it</strong> for a day this week's
+                hours earned, <strong>Use saved</strong> for one you saved
+                earlier, or <strong>Save it</strong> to keep one for later.
+                Balances shows how many you have left.
               </li>
             </ul>
           </div>
@@ -18493,7 +18656,10 @@
           <!-- Date + type share one row; the reclaimed height goes to the list. -->
           <div class="form-row">
             <div class="form-group">
-              <label class="form-label" for="leave-date-input"
+              <label
+                class="form-label"
+                for="leave-date-input"
+                id="leave-date-label"
                 >Select Leave Date</label
               >
               <div class="date-picker-group">
@@ -18547,7 +18713,11 @@
                 >Leave Type</label
               >
               <div class="custom-select">
-                <select id="leave-type-select" style="display: none">
+                <select
+                  id="leave-type-select"
+                  style="display: none"
+                  onchange="renderEarnedForm()"
+                >
                   <!-- Populated dynamically by JS -->
                 </select>
                 <button
@@ -18576,6 +18746,41 @@
                 </div>
               </div>
             </div>
+          </div>
+
+          <!-- Shown while the type is an earned day off. -->
+          <div id="earned-form" class="earned-form" hidden>
+            <div
+              class="adjust-segmented-control"
+              role="group"
+              aria-label="What to do with the earned day"
+            >
+              <button
+                type="button"
+                id="earned-source-week"
+                class="adjust-seg-btn active"
+                onclick="setEarnedSource('week')"
+              >
+                Take it
+              </button>
+              <button
+                type="button"
+                id="earned-source-saved"
+                class="adjust-seg-btn"
+                onclick="setEarnedSource('saved')"
+              >
+                Use saved
+              </button>
+              <button
+                type="button"
+                id="earned-source-later"
+                class="adjust-seg-btn"
+                onclick="setEarnedSource('later')"
+              >
+                Save it
+              </button>
+            </div>
+            <p id="earned-hint" class="earned-hint" aria-live="polite"></p>
           </div>
 
           <button
@@ -19696,6 +19901,37 @@
               I was back at…
             </button>
           </div>
+        </div>
+
+        <!-- The question about an earned day off, in the break reminder's
+             place and on the same terms. Drawn by renderEarnedNudge(). -->
+        <div
+          id="earned-nudge"
+          class="break-nudge earned-nudge"
+          role="region"
+          aria-labelledby="earned-nudge-title"
+        >
+          <div class="break-nudge-row">
+            <span class="break-nudge-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <g data-sprite="sprite-010"></g>
+              </svg>
+            </span>
+            <div class="break-nudge-text" aria-live="polite">
+              <span class="break-nudge-title" id="earned-nudge-title"></span>
+              <span class="break-nudge-body" id="earned-nudge-body"></span>
+            </div>
+          </div>
+          <div class="break-nudge-actions" id="earned-nudge-actions"></div>
         </div>
 
         <!-- The desktop's room above the timers. It and #stage-extras below
@@ -22661,6 +22897,17 @@
                     </div>
                   </div>
                 </div>
+                <div class="settings-row">
+                  <span class="settings-label">I can earn days off</span>
+                  <label class="switch">
+                    <input
+                      type="checkbox"
+                      id="ww-earned-days"
+                      onchange="onEarnedDaysChange()"
+                    />
+                    <span class="slider-toggle"></span>
+                  </label>
+                </div>
                 <span class="ww-note" id="ww-note" hidden></span>
               </div>
               <!-- No help strip here, for the reason the cloud panel has
@@ -23912,6 +24159,102 @@
           return out;
         }
 
+        /* R10, an earned day off. Leave takes its hours off the week; a day
+           off the week itself earns does not, so what it would have asked is
+           shared over the work days that are left. With 40 hours over five
+           days and one of them earned, the other four ask 10. */
+        function earnedAskSec(week, goal, leaveSet, earnedSet) {
+          if (!earnedSet || !earnedSet.size) return goal;
+          let open = 0;
+          let earned = 0;
+          for (let i = 0; i < week.days.length; i++) {
+            if (!isWorkDayNum(week.days[i])) continue;
+            if (!leaveSet.has(week.keys[i])) open++;
+            else if (earnedSet.has(week.keys[i])) earned++;
+          }
+          return open && earned
+            ? Math.round((goal * (open + earned)) / open)
+            : goal;
+        }
+
+        /* R11, what earned days do to a week's target, as the seconds each
+           day's share of it moves from what R6 gives: day number -> change.
+           By day rather than as one figure, so that a month or a year can add
+           up the part of a week that falls inside it.
+
+           - A day off the week earned: its hours move onto the open days
+             (R10). Once the week's work is over, the day covers whatever it
+             ended short of, up to a work day's worth: whether 39h 30m was
+             enough is the manager's call, and the day off is the answer.
+             "Over" is no open day left, or only today's with its shift filed
+             and the week within nearSec of its target.
+           - A day saved for later sets the week's extra hours aside, up to a
+             work day's worth: they are paid back by the day off, so they are
+             not overtime as well.
+
+           The days that ran short, or over, are the ones that move, the last
+           of them first. workedSec answers in whole seconds, so a week that
+           is met is met exactly. */
+        function earnedAdjust(week, opts) {
+          const goal = goalOf(scheduleForDay(week.startDay));
+          const days = week.days.map((n, i) => {
+            const workDay = isWorkDayNum(n);
+            const off = workDay && opts.leaveSet.has(week.keys[i]);
+            return {
+              n,
+              open: workDay && !off,
+              earned: off && opts.earnedSet.has(week.keys[i]),
+              base: workDay && !off ? goal : 0,
+              ask: 0,
+              worked: opts.workedSec(n),
+            };
+          });
+          const open = days.filter((d) => d.open);
+          const earned = days.filter((d) => d.earned).length;
+          if (open.length) {
+            const total = goal * (open.length + earned);
+            const each = Math.floor(total / open.length);
+            const odd = total - each * open.length;
+            open.forEach((d, i) => (d.ask = each + (i < odd ? 1 : 0)));
+          }
+          const short = days.reduce((sec, d) => sec + d.ask - d.worked, 0);
+          if (short > 0 && earned) {
+            const today = dayNum(opts.todayKey);
+            const ahead = open.filter((d) => d.n >= today);
+            const over =
+              !ahead.length ||
+              (ahead.length === 1 &&
+                ahead[0].n === today &&
+                ahead[0].worked > 0 &&
+                !opts.live &&
+                short <= opts.nearSec);
+            let cover = over ? Math.min(short, goal * earned) : 0;
+            for (let i = open.length - 1; i >= 0 && cover > 0; i--) {
+              const cut = Math.min(
+                cover,
+                Math.max(0, open[i].ask - open[i].worked),
+              );
+              open[i].ask -= cut;
+              cover -= cut;
+            }
+          } else if (short < 0 && opts.savedDays) {
+            let spare = Math.min(-short, goal * opts.savedDays);
+            for (let i = days.length - 1; i >= 0 && spare > 0; i--) {
+              const add = Math.min(
+                spare,
+                Math.max(0, days[i].worked - days[i].ask),
+              );
+              days[i].ask += add;
+              spare -= add;
+            }
+          }
+          const moved = new Map();
+          days.forEach((d) => {
+            if (d.ask !== d.base) moved.set(d.n, d.ask - d.base);
+          });
+          return moved;
+        }
+
         /* R7, the automatic goal. In "next" mode it is worked out in the order
            the goal field always was -- the week so far owed, minus what was
            logged and the leave taken -- so fractional seconds round exactly as
@@ -23919,13 +24262,20 @@
            did. Work on a day off earns only when the schedule counts it. A day
            off asks its own goal whatever else happened that week. "spread"
            shares what is owed over the work days left that are not leave,
-           today included, and on the last of them is "next". */
-        function autoGoalSec(dateKey, logs, leaveSet) {
+           today included, and on the last of them is "next". A day off the
+           week itself earns (R10) moves its hours onto the others, and work
+           done on one still counts. */
+        function autoGoalSec(dateKey, logs, leaveSet, earnedSet) {
           const n = dayNum(dateKey);
-          const goal = workDayGoalSec(dateKey);
           if (!isWorkDayNum(n)) return dayOffGoalOf(scheduleForDay(n));
           const s = scheduleForDay(n);
           const week = weekOfDay(n);
+          const goal = earnedAskSec(
+            week,
+            workDayGoalSec(dateKey),
+            leaveSet,
+            earnedSet,
+          );
           let priorWorkDays = 0;
           let priorLeaveDays = 0;
           let priorWorkSec = 0;
@@ -23943,7 +24293,7 @@
             priorWorkDays++;
             if (leaveSet.has(key)) {
               priorLeaveDays++;
-              continue;
+              if (!earnedSet || !earnedSet.has(key)) continue;
             }
             for (let i = 0; i < logs.length; i++) {
               if (logs[i].date === key) priorWorkSec += logs[i].workSec;
@@ -24220,6 +24570,7 @@
           targetOf,
           workDaysInRange,
           autoGoalSec,
+          earnedAdjust,
           expectedSoFarSec,
           remainingWorkDays,
         };
@@ -24891,6 +25242,10 @@
       /* The work week and its history. Absent means
          today's schedule, and nothing writes it but a change (F2). */
       const WORK_WEEK_KEY = "nodrift_work_week_v1";
+
+      /* Earned days off: whether they are switched on, and which of the
+         app's questions about them have been answered (see EarnedDays). */
+      const EARNED_DAYS_KEY = "nodrift_earned_days_v1";
       /* "12h" or "24h" -- how every clock time on screen is written.
          Display only: stored strings,
          sync payloads, backups and exports stay 12-hour (F1, decision C2).
@@ -24929,6 +25284,10 @@
          resolver and the history list all agree on the same label. */
       const LEGACY_LEAVE_TYPE = "Leave";
 
+      /* The type every earned-day record carries, and the name it is shown
+         by. What makes it one is the record's own mark, never this name. */
+      const EARNED_DAY_TYPE = "Earned day off";
+
       /* Seed ledger for a profile that has never opened the Balances tab.
          Frozen: it is spread into a fresh object on every read, and freezing
          turns an accidental in-place write into a loud failure in strict mode
@@ -24961,6 +25320,7 @@
       let _leaveDatesRaw = null;
       let _leaveDatesParsed = [];
       let _leaveDatesSet = null;
+      let _earnedIndex = null;
 
       function _syncLeaveDatesCache() {
         let saved = null;
@@ -24974,6 +25334,7 @@
 
         _leaveDatesRaw = saved;
         _leaveDatesSet = null;
+        _earnedIndex = null;
         try {
           const parsed = saved ? JSON.parse(saved) : [];
           _leaveDatesParsed = Array.isArray(parsed)
@@ -24993,36 +25354,77 @@
          The id is the date because there is exactly one leave per date -
          which is already how getLeaveDateSet and every badge lookup treat
          them - so nothing had to be invented, and two devices logging the
-         same day converge on one row instead of duplicating it. */
+         same day converge on one row instead of duplicating it.
+
+         An earned day off is a leave with a mark on it. `earned` says what
+         pays for the day: "week", the hours of its own week, or "saved", a
+         day put by earlier. `saved` is such a day put by. It is no day off
+         yet, so it has an id of its own, and its date is the day it was
+         earned: at most one a day, and it leaves that date free. */
+      const savedDayId = (date) => `saved:${date}`;
+
       function normalizeLeaveShape(list) {
         const out = [];
         for (let i = 0; i < list.length; i++) {
           const entry = list[i];
           const date = getLeaveRecordDate(entry);
           if (!date) continue;
-          out.push({
-            id: date,
+          const saved = entry.saved === true;
+          const earned =
+            !saved && (entry.earned === "week" || entry.earned === "saved");
+          const record = {
+            id: saved ? savedDayId(date) : date,
             date,
-            type: getLeaveRecordType(entry),
+            type: saved || earned ? EARNED_DAY_TYPE : getLeaveRecordType(entry),
             /* Zero, not now: see lastModifiedOf. An entry that predates sync
                must not outrank a real edit made on another device. */
             lastModified:
               entry && Number.isFinite(entry.lastModified)
                 ? entry.lastModified
                 : 0,
-          });
+          };
+          if (saved) record.saved = true;
+          if (earned) record.earned = entry.earned;
+          out.push(record);
         }
         return out;
       }
 
+      /* Every record, the days put by for later among them. */
+      function getLeaveRecords() {
+        _syncLeaveDatesCache();
+        return _leaveDatesParsed.slice();
+      }
+
+      /* The earned days, sorted out once per change: the days off by date,
+         the dates their own week pays for, and the days put by. */
+      function getEarnedIndex() {
+        _syncLeaveDatesCache();
+        if (!_earnedIndex) {
+          const index = { taken: new Map(), byWeek: new Set(), saved: [] };
+          _leaveDatesParsed.forEach((entry) => {
+            if (entry.saved) index.saved.push(entry);
+            if (!entry.earned) return;
+            index.taken.set(entry.date, entry);
+            if (entry.earned === "week") index.byWeek.add(entry.date);
+          });
+          index.saved.sort(
+            (a, b) => leaveSortKey(a.date) - leaveSortKey(b.date),
+          );
+          _earnedIndex = index;
+        }
+        return _earnedIndex;
+      }
+
       /**
-       * Executes getLeaveDates logic.
+       * The days off: every leave, and every earned day taken. A day put by
+       * for later is not one until it is used (see getLeaveRecords).
        */
       function getLeaveDates() {
         _syncLeaveDatesCache();
         // Callers such as addLeaveDate push/sort the result in place, so hand
-        // back a shallow copy and keep the cached array pristine.
-        return _leaveDatesParsed.slice();
+        // back a copy and keep the cached array pristine.
+        return _leaveDatesParsed.filter((entry) => !entry.saved);
       }
 
       /* Read-only Set of leave date strings for hot paths such as the virtual scroll renderer. */
@@ -25032,16 +25434,27 @@
           _leaveDatesSet = new Set();
           for (let i = 0; i < _leaveDatesParsed.length; i++) {
             const entry = _leaveDatesParsed[i];
-            _leaveDatesSet.add(typeof entry === "string" ? entry : entry.date);
+            if (!entry.saved) _leaveDatesSet.add(entry.date);
           }
         }
         return _leaveDatesSet;
       }
 
       /**
-       * Executes saveLeaveDates logic.
+       * Replaces the days off. The days put by are kept as they are: callers
+       * here pass getLeaveDates() back edited, and never saw them.
        */
       function saveLeaveDates(dates) {
+        return saveLeaveRecords(
+          (Array.isArray(dates) ? dates : []).concat(getEarnedIndex().saved),
+        );
+      }
+
+      function sameLeave(a, b) {
+        return a.type === b.type && a.earned === b.earned;
+      }
+
+      function saveLeaveRecords(records) {
         /* Stamped only where something actually moved. Restamping the whole
            list on every save would make removing one leave on this device
            overwrite a different leave edited more recently on another. */
@@ -25051,11 +25464,11 @@
           before.set(_leaveDatesParsed[i].id, _leaveDatesParsed[i]);
         }
         const now = Date.now();
-        const next = normalizeLeaveShape(Array.isArray(dates) ? dates : []);
+        const next = normalizeLeaveShape(records);
         for (let i = 0; i < next.length; i++) {
           const prior = before.get(next[i].id);
           next[i].lastModified =
-            prior && prior.type === next[i].type
+            prior && sameLeave(prior, next[i])
               ? prior.lastModified
               : Math.max(now, (prior ? Number(prior.lastModified) || 0 : 0) + 1);
         }
@@ -25088,14 +25501,14 @@
       function mergeLeaveRecords(list, keepLocal) {
         const incoming = normalizeLeaveShape(Array.isArray(list) ? list : []);
         if (incoming.length === 0) return null;
-        const byDate = new Map();
-        getLeaveDates().forEach((entry) => byDate.set(entry.id, entry));
+        const byId = new Map();
+        getLeaveRecords().forEach((entry) => byId.set(entry.id, entry));
         incoming.forEach((entry) => {
-          if (keepLocal && byDate.has(entry.id)) return;
-          byDate.set(entry.id, entry);
+          if (keepLocal && byId.has(entry.id)) return;
+          byId.set(entry.id, entry);
         });
-        return saveLeaveDates(
-          Array.from(byDate.values()).sort(
+        return saveLeaveRecords(
+          Array.from(byId.values()).sort(
             (a, b) => leaveSortKey(a.date) - leaveSortKey(b.date),
           ),
         );
@@ -25119,6 +25532,7 @@
         snapshotBeforeChange();
         const before = idSetOf(readStoredLeaves());
         _leaveDatesSet = null;
+        _earnedIndex = null;
         /* Here rather than at the call sites: this is the one funnel every
            leave write passes through - the leave editor, an import, and the
            cloud merge alike - so a caller cannot render stale by forgetting
@@ -25162,6 +25576,27 @@
           : LEGACY_LEAVE_TYPE;
       }
 
+      /* "Casual Leave", but "Earned day off". */
+      function leaveLabel(type) {
+        return type === EARNED_DAY_TYPE ? type : `${type} Leave`;
+      }
+
+      /* The quiet line under a day off: what an earned one was paid with. */
+      function leaveNote(entry, plain) {
+        if (!entry || !entry.earned) return plain;
+        return entry.earned === "saved"
+          ? "From a saved day"
+          : "Earned that week";
+      }
+
+      /* One record in words, for a conflict between two copies of it. */
+      function describeLeaveRecord(entry) {
+        if (entry.saved) return "Saved for later";
+        return entry.earned === "saved"
+          ? `${entry.type}, from a saved day`
+          : getLeaveRecordType(entry);
+      }
+
       /* Returns the 4-digit year for a "MM/DD/YY" or "MM/DD/YYYY" record, or null
          when the string is not a well-formed date. Callers must not index into
          split() results directly: a value such as "5/16" contains a slash but has
@@ -25199,6 +25634,406 @@
         if (!parts) return Number.MAX_SAFE_INTEGER;
         return Date.UTC(parts.year, parts.month - 1, parts.day);
       }
+
+      /* ---- Earned days off ---------------------------------------------------
+         Some people finish the week's hours early and are given a day off for
+         it: the same day most weeks, a different one in others, sometimes in
+         a later week, and sometimes for a little less than the full hours. So
+         nothing here is a schedule and nothing is granted by a sum. The hours
+         only decide when the app asks; the user says what happened.
+
+         A day is either taken, or saved and taken later, and lives with the
+         leaves (see normalizeLeaveShape). What it does to a week's hours is
+         WorkWeek's (R10, R11). A saved day has to be taken in the year it
+         was earned.
+
+         Off until it is switched on, and then only the questions and the
+         ways to add a day depend on the switch. Days already recorded keep
+         their effect without it, so switching it off rewrites no week. */
+      const EarnedDays = (() => {
+        /* This close to its target, a week is one a manager may well call
+           done. */
+        const NEAR_SEC = 2 * 3600;
+        const ANSWER_KINDS = ["hours", "empty", "worked", "expires"];
+
+        /* { on, answers }. An answer is the week, day or year each kind of
+           question was last settled for, so it is asked once, whichever
+           device it was asked on. */
+        function isPref(v) {
+          if (!v || typeof v !== "object" || typeof v.on !== "boolean") {
+            return false;
+          }
+          const a = v.answers;
+          return (
+            !!a &&
+            typeof a === "object" &&
+            !Array.isArray(a) &&
+            ANSWER_KINDS.every(
+              (k) =>
+                a[k] === undefined ||
+                (typeof a[k] === "string" && a[k].length <= 10),
+            )
+          );
+        }
+
+        let prefRaw = null;
+        let pref = { on: false, answers: {} };
+        function readPref() {
+          const raw = safeGetLocalStorage(EARNED_DAYS_KEY);
+          if (raw !== prefRaw) {
+            prefRaw = raw;
+            pref = { on: false, answers: {} };
+            try {
+              const v = JSON.parse(raw || "null");
+              if (isPref(v)) pref = v;
+            } catch (e) {}
+          }
+          return pref;
+        }
+
+        function writePref(next) {
+          if (
+            !safeSetLocalStorage(
+              EARNED_DAYS_KEY,
+              JSON.stringify({ on: next.on, answers: next.answers }),
+            )
+          ) {
+            return false;
+          }
+          /* Stamped as an edit now: see saveLeaveAllowances. */
+          if (window.bootCompletedAt && window.Sync) Sync.notePrefsChanged();
+          return true;
+        }
+
+        const isOn = () => readPref().on;
+        const setOn = (on) => writePref({ on, answers: readPref().answers });
+        function answer(kind, key) {
+          const p = readPref();
+          return writePref({
+            on: p.on,
+            answers: { ...p.answers, [kind]: key },
+          });
+        }
+
+        /* What each day's saved shifts add up to, in whole seconds, and the
+           first day there is one for. */
+        let loggedMemo = { logs: null, version: -1, days: null, first: 0 };
+        function logged() {
+          const logs = getLogs();
+          if (loggedMemo.logs !== logs || loggedMemo.version !== dataVersion) {
+            const days = new Map();
+            let first = Infinity;
+            for (let i = 0; i < logs.length; i++) {
+              const n = WorkWeek.dayOfMs(logs[i].epochMs);
+              days.set(n, (days.get(n) || 0) + (Number(logs[i].workSec) || 0));
+              if (n < first) first = n;
+            }
+            loggedMemo = { logs, version: dataVersion, days, first };
+          }
+          return loggedMemo;
+        }
+
+        /* The work a day adds to its week, a running shift's included. */
+        function workedSec(n) {
+          if (!WorkWeek.countsTowardNum(n)) return 0;
+          const live =
+            state.loginTimestamp && n === WorkWeek.dayNum(getWorkDate())
+              ? getCurrentWorkSeconds()
+              : 0;
+          return Math.floor((logged().days.get(n) || 0) + live);
+        }
+
+        const inWeek = (week, date) => {
+          const n = WorkWeek.dayNum(date);
+          return n >= week.startDay && n <= week.endDay;
+        };
+        const savedIn = (week) =>
+          getEarnedIndex().saved.filter((r) => inWeek(week, r.date)).length;
+
+        /* How far earned days move the target of the days from one day
+           number to another, both included. 0 wherever there are none, which
+           is what leaves every other week exactly as it was. */
+        function adjustSec(fromDay, toDay) {
+          const index = getEarnedIndex();
+          if (!index.byWeek.size && !index.saved.length) return 0;
+          const weeks = new Map();
+          const note = (date) => {
+            const n = WorkWeek.dayNum(date);
+            if (!(n >= fromDay - 6 && n <= toDay + 6)) return;
+            const week = WorkWeek.weekOfDay(n);
+            weeks.set(week.startDay, week);
+          };
+          index.byWeek.forEach(note);
+          index.saved.forEach((r) => note(r.date));
+          let sec = 0;
+          weeks.forEach((week) => {
+            WorkWeek.earnedAdjust(week, {
+              todayKey: getWorkDate(),
+              leaveSet: getLeaveDateSet(),
+              earnedSet: index.byWeek,
+              savedDays: savedIn(week),
+              workedSec,
+              live: !!state.loginTimestamp,
+              nearSec: NEAR_SEC,
+            }).forEach((moved, n) => {
+              if (n >= fromDay && n <= toDay) sec += moved;
+            });
+          });
+          return sec;
+        }
+
+        /* A week's target, and what its days before today asked of it. */
+        const weekTargetSec = (week, leaveSet) =>
+          WorkWeek.targetOf(WorkWeek.workDaysOf(week), leaveSet).targetSec +
+          adjustSec(week.startDay, week.endDay);
+        const expectedSoFarSec = (week, todayKey, leaveSet) =>
+          WorkWeek.expectedSoFarSec(week, todayKey, leaveSet) +
+          adjustSec(
+            week.startDay,
+            Math.min(week.endDay, WorkWeek.dayNum(todayKey) - 1),
+          );
+
+        /* The year a saved day has to be taken in: the one its week ends in,
+           so a day earned across New Year is not gone the moment it is
+           saved. */
+        const yearOf = (record) =>
+          getLeaveRecordYear(WorkWeek.weekOf(record.date).endKey);
+
+        /* One year's saved days: how many, how many of them were taken, and
+           how many are left. */
+        function balance(year, records = getLeaveRecords()) {
+          let saved = 0;
+          let used = 0;
+          records.forEach((r) => {
+            if (r.saved && yearOf(r) === year) saved++;
+            if (r.earned === "saved" && getLeaveRecordYear(r.date) === year) {
+              used++;
+            }
+          });
+          return { saved, used, left: saved - used };
+        }
+
+        /* "open", "used" or "expired" for each saved day, by id. The oldest
+           of a year are the ones its days off used. */
+        function savedStates() {
+          const now = currentLeaveYear();
+          const used = {};
+          const out = new Map();
+          getEarnedIndex().saved.forEach((r) => {
+            const year = yearOf(r);
+            if (used[year] === undefined) used[year] = balance(year).used;
+            out.set(
+              r.id,
+              used[year]-- > 0 ? "used" : year < now ? "expired" : "open",
+            );
+          });
+          return out;
+        }
+
+        /* The first year a change leaves with more saved days taken than
+           there are, or null. One already short is not held against a change
+           that does not worsen it. */
+        function yearLeftShort(before, after) {
+          const years = new Set();
+          before.concat(after).forEach((r) => {
+            if (r.saved) years.add(yearOf(r));
+            if (r.earned === "saved") years.add(getLeaveRecordYear(r.date));
+          });
+          for (const year of [...years].sort((a, b) => a - b)) {
+            const left = balance(year, after).left;
+            if (left < 0 && left < balance(year, before).left) return year;
+          }
+          return null;
+        }
+
+        /* What pays for a day off on this date, until the user says: the
+           week's own hours, unless they fall short and a day is saved. */
+        function likelySource(date) {
+          if (!date || balance(getLeaveRecordYear(date)).left < 1)
+            return "week";
+          const week = WorkWeek.weekOf(date);
+          const target = WorkWeek.targetOf(
+            WorkWeek.workDaysOf(week),
+            getLeaveDateSet(),
+          ).targetSec;
+          return weekWorkedSec(week) >= target - NEAR_SEC ? "week" : "saved";
+        }
+
+        const weekWorkedSec = (week) =>
+          week.days.reduce((sec, n) => sec + workedSec(n), 0);
+
+        /* A date to save a day under: the one given, or the nearest earlier
+           one in its week with no day saved on it yet. */
+        function freeSavedDate(date) {
+          const week = WorkWeek.weekOf(date);
+          const held = new Set(getEarnedIndex().saved.map((r) => r.date));
+          for (let n = WorkWeek.dayNum(date); n >= week.startDay; n--) {
+            if (!held.has(WorkWeek.keyOfDay(n))) return WorkWeek.keyOfDay(n);
+          }
+          return null;
+        }
+
+        /* The question to ask now, or null: { kind, key, day, ... }, where
+           key is what an answer to it is remembered under.
+
+             worked   today is an earned day off, and there is work on it
+             empty    a work day this week went by with no shift and no leave,
+                      or one did last week and its hours were done without it:
+                      nobody opens the app on their day off
+             hours    the week is about done with a work day still to come
+             extra    every work day was worked, to about a day more than asked
+             expires  it is December and a day saved a week or more ago is
+                      left; one saved since has just said when it expires
+
+           The two about hours share one answer, so a week asks once. A week
+           that already has an earned day in it asks neither. */
+        function findPrompt() {
+          const todayKey = getWorkDate();
+          const today = WorkWeek.dayNum(todayKey);
+          const { answers } = readPref();
+          const index = getEarnedIndex();
+          const { days, first } = logged();
+          const live = !!state.loginTimestamp;
+
+          const taken = index.taken.get(todayKey);
+          if (
+            taken &&
+            (live || days.has(today)) &&
+            answers.worked !== todayKey
+          ) {
+            return {
+              kind: "worked",
+              answer: "worked",
+              key: todayKey,
+              day: todayKey,
+              source: taken.earned,
+              live,
+            };
+          }
+          if (live) return null;
+
+          const leaveSet = getLeaveDateSet();
+          const settled = (week) =>
+            savedIn(week) > 0 ||
+            [...index.byWeek].some((date) => inWeek(week, date));
+          const openDays = (week) =>
+            WorkWeek.workDaysOf(week).filter(
+              (k) => !leaveSet.has(k) && !days.has(WorkWeek.dayNum(k)),
+            );
+          const targetSec = (week) =>
+            WorkWeek.targetOf(WorkWeek.workDaysOf(week), leaveSet).targetSec;
+          /* Asks about the first such day; the answer covers them all. */
+          const askEmpty = (week) => {
+            const asked = answers.empty
+              ? WorkWeek.dayNum(answers.empty)
+              : -Infinity;
+            const missed = openDays(week).filter((k) => {
+              const n = WorkWeek.dayNum(k);
+              return n < today && n > asked && n > first;
+            });
+            return missed.length
+              ? {
+                  kind: "empty",
+                  answer: "empty",
+                  key: missed[missed.length - 1],
+                  day: missed[0],
+                  left: balance(getLeaveRecordYear(missed[0])).left,
+                }
+              : null;
+          };
+
+          const week = WorkWeek.weekOf(todayKey);
+          const last = WorkWeek.weekOfDay(week.startDay - 1);
+          if (
+            !settled(last) &&
+            targetSec(last) > 0 &&
+            weekWorkedSec(last) >= targetSec(last) - NEAR_SEC
+          ) {
+            const asked = askEmpty(last);
+            if (asked) return { ...asked, lastWeek: true };
+          }
+          if (!settled(week)) {
+            const asked = askEmpty(week);
+            if (asked) return asked;
+            const target = targetSec(week);
+            const worked = weekWorkedSec(week);
+            if (target > 0 && answers.hours !== week.startKey) {
+              const open = openDays(week);
+              const ahead = open.filter((k) => WorkWeek.dayNum(k) >= today);
+              const about = { answer: "hours", key: week.startKey, worked };
+              if (ahead.length && worked >= target - NEAR_SEC) {
+                return {
+                  ...about,
+                  kind: "hours",
+                  day: ahead[ahead.length - 1],
+                };
+              }
+              if (
+                !ahead.length &&
+                worked >=
+                  target + WorkWeek.workDayGoalSec(week.startKey) - NEAR_SEC
+              ) {
+                return { ...about, kind: "extra", day: todayKey };
+              }
+            }
+          }
+
+          const year = getLeaveRecordYear(todayKey);
+          if (todayKey.startsWith("12/") && answers.expires !== String(year)) {
+            const { left } = balance(year);
+            const states = savedStates();
+            const due = index.saved.some(
+              (r) =>
+                yearOf(r) === year &&
+                states.get(r.id) === "open" &&
+                today - WorkWeek.dayNum(r.date) >= 7,
+            );
+            if (left > 0 && due) {
+              return {
+                kind: "expires",
+                answer: "expires",
+                key: String(year),
+                left,
+              };
+            }
+          }
+          return null;
+        }
+
+        /* Asked on every tick, so the last answer is kept until something it
+           depends on changes. */
+        let promptMemo = { key: null, logs: null, value: null };
+        function prompt() {
+          if (!isOn()) return null;
+          const logs = getLogs();
+          const key = `${dataVersion}|${getWorkDate()}|${!!state.loginTimestamp}|${WorkWeek.renderKey()}|${prefRaw}`;
+          if (promptMemo.key !== key || promptMemo.logs !== logs) {
+            promptMemo = { key, logs, value: findPrompt() };
+          }
+          return promptMemo.value;
+        }
+
+        return {
+          isPref,
+          isOn,
+          setOn,
+          answer,
+          readPref,
+          restore: (v) => isPref(v) && writePref(v),
+          adjustSec,
+          weekTargetSec,
+          expectedSoFarSec,
+          savedIn,
+          balance,
+          yearOf,
+          savedStates,
+          yearLeftShort,
+          likelySource,
+          freeSavedDate,
+          prompt,
+        };
+      })();
+      window.EarnedDays = EarnedDays;
 
       // Dynamic Idle Threshold Getter
       /**
@@ -26162,6 +26997,7 @@
         wwDayOffCounts: document.getElementById("ww-day-off-counts"),
         wwDayOffCountsRow: document.getElementById("ww-day-off-counts-row"),
         wwCatchUp: document.getElementById("ww-catch-up"),
+        wwEarnedDays: document.getElementById("ww-earned-days"),
         wwNote: document.getElementById("ww-note"),
         navWeekValues: Array.prototype.slice.call(
           document.querySelectorAll(
@@ -30426,6 +31262,16 @@
               console.warn("Skipped a work week that is not a valid schedule");
               return false;
             },
+          },
+
+          /* Earned days off: the switch, and which questions are answered,
+             so that one device's answer settles it on all of them. The days
+             themselves are leave records. */
+          earnedDays: {
+            key: EARNED_DAYS_KEY,
+            json: true,
+            resendIfMissing: true,
+            validate: (v) => EarnedDays.isPref(v),
           },
 
           /* The clock format (decision S1: it syncs, like the weekly goal
@@ -43886,6 +44732,7 @@
           targetDateStr,
           logs,
           getLeaveDateSet(),
+          getEarnedIndex().byWeek,
         );
         const targetH = Math.floor(requiredSec / 3600);
         const targetM = Math.floor((requiredSec % 3600) / 60);
@@ -45526,10 +46373,203 @@
         }
       }
 
+      /* ── The question about an earned day off ──────────────────────────
+
+         EarnedDays.prompt() decides whether there is one; this is how it
+         reads and what each answer does. It waits as long as it has to and
+         stops nothing: the first question is asked once the shift that
+         finished the week has been ended, and it goes away with an answer.
+         A break past its limit is asked about first. */
+      const weekdayName = (date) => WW_DAY_FULL_NAMES[WorkWeek.weekday(date)];
+
+      /* "Dec 31", never broken over two lines, with the year only where it
+         is not this one. */
+      function yearEndText(year) {
+        const day = "Dec\u00a031";
+        return year === currentLeaveYear() ? day : `${day}, ${year}`;
+      }
+
+      function earnedNudgeFace(p) {
+        const no = (label) => ({ label, run: () => dismissEarnedNudge(p) });
+        const take = (label, source) => ({
+          label,
+          run: () => takeEarnedDay(p, source),
+        });
+        const save = (label) => ({ label, run: () => saveEarnedDay(p) });
+        const days = (n) => `${n} saved day${n === 1 ? "" : "s"}`;
+        if (p.kind === "worked") {
+          return {
+            title: p.live
+              ? "You're working on your earned day off"
+              : "You worked on your earned day off",
+            body: "Save it and take another day instead?",
+            actions: [no("Keep it today"), save("Save for later")],
+          };
+        }
+        if (p.kind === "empty") {
+          return {
+            title: `No shift ${p.lastWeek ? "last" : "on"} ${weekdayName(p.day)}`,
+            body: "Was it your earned day off?",
+            actions:
+              p.left > 0
+                ? [
+                    no("No"),
+                    take("A saved day", "saved"),
+                    take("Yes, earned that week", "week"),
+                  ]
+                : [no("No"), take("Yes, it was", "week")],
+          };
+        }
+        if (p.kind === "expires") {
+          return {
+            title: `${days(p.left)} expire${p.left === 1 ? "s" : ""} on Dec 31`,
+            body: "Saved days have to be taken in the year they were earned.",
+            actions: [
+              no("Dismiss"),
+              {
+                label: "Book a day off",
+                run: () => {
+                  dismissEarnedNudge(p);
+                  openEarnedForm("saved");
+                },
+              },
+            ],
+          };
+        }
+        const title = `${formatFriendlyDuration(Math.floor(p.worked / 60) * 60)} this week`;
+        if (p.kind === "extra") {
+          return {
+            title,
+            body: "About a day more than your goal. Save a day off for later?",
+            actions: [no("Not this week"), save("Save a day")],
+          };
+        }
+        const name = p.day === getWorkDate() ? "today" : weekdayName(p.day);
+        return {
+          title,
+          body: `Did you earn ${name} off?`,
+          actions: [
+            no("Not this week"),
+            save("Save for later"),
+            take(`Take ${name} off`, "week"),
+          ],
+        };
+      }
+
+      let _earnedNudgeShown = "";
+      function renderEarnedNudge() {
+        const el = document.getElementById("earned-nudge");
+        if (!el) return;
+        const p =
+          window.bootCompletedAt && !_breakNudgeShown && !state.idleLock
+            ? EarnedDays.prompt()
+            : null;
+        const shown = p ? JSON.stringify(p) : "";
+        if (shown === _earnedNudgeShown) return;
+        _earnedNudgeShown = shown;
+        /* The words stay while the card fades out. */
+        if (p) {
+          const face = earnedNudgeFace(p);
+          setText(document.getElementById("earned-nudge-title"), face.title);
+          setText(document.getElementById("earned-nudge-body"), face.body);
+          document.getElementById("earned-nudge-actions").replaceChildren(
+            ...face.actions.map((action, i) => {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className =
+                i === face.actions.length - 1
+                  ? "btn-info-outline"
+                  : "btn-secondary";
+              btn.textContent = action.label;
+              btn.addEventListener("click", action.run);
+              return btn;
+            }),
+          );
+        }
+        el.classList.toggle("is-visible", !!p);
+      }
+
+      function dismissEarnedNudge(p) {
+        EarnedDays.answer(p.answer, p.key);
+        renderEarnedNudge();
+      }
+
+      function takeEarnedDay(p, source) {
+        changeEarnedDays(
+          { add: [{ date: p.day, earned: source }] },
+          `Earned day off: ${formatDateKey(p.day, "full")}`,
+          p,
+        );
+      }
+
+      function saveEarnedDay(p) {
+        /* One paid for by a saved day goes back to being saved. */
+        if (p.source === "saved") {
+          changeEarnedDays(
+            { remove: [p.day] },
+            `Back in your saved days, to take by ${yearEndText(getLeaveRecordYear(p.day))}`,
+            p,
+          );
+          return;
+        }
+        const date = EarnedDays.freeSavedDate(getWorkDate());
+        if (!date) {
+          showAppToast(
+            "Every day this week already has a day saved",
+            "warning",
+          );
+          return;
+        }
+        const record = { date, saved: true };
+        changeEarnedDays(
+          { add: [record], remove: p.kind === "worked" ? [p.day] : [] },
+          savedDayMessage(record),
+          p,
+        );
+      }
+
+      function savedDayMessage(record) {
+        return `Day saved, to take by ${yearEndText(EarnedDays.yearOf(record))}`;
+      }
+
+      /* Adds and removes earned-day records in one save, answers the question
+         that led to it, and offers the way back. Undo touches only what this
+         changed: a sync may land in between, and its records are not this
+         one's to take away. */
+      function changeEarnedDays({ add = [], remove = [] }, message, p) {
+        const added = normalizeLeaveShape(add);
+        const ids = new Set(remove.concat(added.map((r) => r.id)));
+        const held = getLeaveRecords();
+        const replaced = held.filter((r) => ids.has(r.id));
+        const answers = { ...EarnedDays.readPref().answers };
+        const write = (records) =>
+          asUserDelete(() => saveLeaveRecords(records));
+
+        if (!write(held.filter((r) => !ids.has(r.id)).concat(added))) {
+          showAppToast("Storage full — that day was not saved", "error");
+          return;
+        }
+        EarnedDays.answer(p.answer, p.key);
+        refreshLeaveViews();
+        renderEarnedNudge();
+        showUndoableToast(message, () => {
+          const kept = getLeaveRecords().filter((r) => !ids.has(r.id));
+          if (!write(kept.concat(replaced))) {
+            showAppToast("Storage full — nothing was undone", "error");
+            return;
+          }
+          EarnedDays.answer(p.answer, answers[p.answer]);
+          refreshLeaveViews();
+          renderEarnedNudge();
+          showAppToast("Undone", "success");
+        });
+      }
+
       /* Everything here that changes with the clock, once per render. */
       function renderShiftChrome(nowMs) {
         renderShiftPill();
         renderBreakNudge(nowMs);
+        renderEarnedNudge();
         if (isTimelineOpen()) renderTimelineModal();
       }
 
@@ -45972,10 +47012,13 @@
       }
 
       /* The Insights card's headline, in every view: what was worked, to
-         the second, against the target in whole hours, and its share of
-         the target, capped at 100. */
+         the second, against the target in hours, with minutes where it has
+         them, and its share of the target, capped at 100. */
       function workAgainstGoalText(workSec, goalSec) {
-        return `${formatDuration(workSec)} / ${Math.round(goalSec / 3600)}h`;
+        const min = Math.round(goalSec / 60);
+        const target =
+          min % 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min / 60}h`;
+        return `${formatDuration(workSec)} / ${target}`;
       }
 
       function goalPercentText(workSec, goalSec) {
@@ -46002,6 +47045,7 @@
         loggedBreak: 0,
         goal: 0,
         todayCounts: false,
+        live: false,
       };
 
       function tickWeekFigures() {
@@ -46016,6 +47060,12 @@
           f.day !== getWorkDate()
         )
           return;
+        /* A shift starting or ending can reopen or close a week that an
+           earned day covers (R11), and with it the target. */
+        if (f.live !== !!state.loginTimestamp) {
+          updateLiveWeeklySummary(true);
+          return;
+        }
         const work =
           f.loggedWork + (f.todayCounts ? getCurrentWorkSeconds() : 0);
         setText(DOM.weeklySummaryText, workAgainstGoalText(work, f.goal));
@@ -46024,6 +47074,14 @@
           DOM.weeklyBreak,
           formatDuration(f.loggedBreak + getCurrentBreakSeconds()),
         );
+      }
+
+      /* The days saved for later out of a week, or a month's or a year's
+         row: the reason its target is higher than its days add up to. */
+      function savedDaysBadge(count) {
+        return count > 0
+          ? `<span class="badge badge-saved" title="Extra hours set aside for a day off later">${count} Day${count === 1 ? "" : "s"} saved</span>`
+          : "";
       }
 
       /* High-performance micro-updater to live refresh weekly stats only when the Insights tab is visible and focused. */
@@ -46085,11 +47143,11 @@
           totalW_MonFri += day ? day.w : 0;
         }
 
-        const stats = WorkWeek.targetOf(WorkWeek.workDaysOf(week), leaveSet);
-        let dynamicWeeklyGoalSec = stats.targetSec;
+        const dynamicWeeklyGoalSec = EarnedDays.weekTargetSec(week, leaveSet);
 
         const todayCounts = WorkWeek.countsToward(todayKey);
         liveWeekFigures.on = true;
+        liveWeekFigures.live = !!state.loginTimestamp;
         liveWeekFigures.version = dataVersion;
         liveWeekFigures.day = getWorkDate();
         liveWeekFigures.loggedWork = totalW_MonFri;
@@ -46120,7 +47178,7 @@
           );
 
           // Trend calculations comparing actual progress against expectations
-          const expectedSecSoFar = WorkWeek.expectedSoFarSec(
+          const expectedSecSoFar = EarnedDays.expectedSoFarSec(
             week,
             todayKey,
             leaveSet,
@@ -46142,6 +47200,7 @@
               trendHTML = ` <span class="badge badge-trend-behind">↓ ${trendDiffH}h behind</span>`;
             }
           }
+          trendHTML += savedDaysBadge(EarnedDays.savedIn(week));
 
           if (remainingSec > 0) {
             /* None left on a day off at the week's end: calculatePaceRequired
@@ -47606,6 +48665,10 @@
           badgeClass: "badge-leave-holiday",
           rowClass: "is-leave-holiday",
         }),
+        earned: Object.freeze({
+          badgeClass: "badge-leave-earned",
+          rowClass: "is-leave-earned",
+        }),
         neutral: Object.freeze({ badgeClass: "", rowClass: "" }),
       });
 
@@ -47632,6 +48695,9 @@
            type; a bare .toLowerCase() would throw inside the render loop and
            abort the rest of the list. */
         if (typeof type !== "string" || !type) return _LEAVE_VISUALS.neutral;
+        /* The one type matched whole: "Earned Leave" is an ordinary type
+           many people add for themselves. */
+        if (type === EARNED_DAY_TYPE) return _LEAVE_VISUALS.earned;
 
         const cached = _leaveVisualCache.get(type);
         if (cached) return cached;
@@ -48991,6 +50057,7 @@
                 epochMs: epochMs,
                 loginEpochMs: epochMs,
                 leaveType: type,
+                leaveNote: leaveNote(leave, "Scheduled Leave"),
                 searchStr: searchStr,
               });
             });
@@ -49597,6 +50664,7 @@
         // O(rows x leaveDates) on every visible-range change.
         const leaveDateSet =
           typeof getLeaveDateSet === "function" ? getLeaveDateSet() : null;
+        const earnedDates = getEarnedIndex().taken;
         const zoneKey = zoneRenderKey();
         /* A row's tag and its no-goal delta follow the work week. */
         const weekKey = WorkWeek.renderKey();
@@ -49641,9 +50709,10 @@
             const isWorkedLeave = leaveDateSet
               ? leaveDateSet.has(log.date)
               : false;
+            const workedEarned = isWorkedLeave && earnedDates.has(log.date);
 
             const isMultiSelected = logSelectMode && selectedLogIds.has(log.id);
-            const rowKey = `${log.id}|${isSelected}|${isMultiSelected}|${log.date}|${log.login}|${log.logout}|${log.dayGoal}|${log.workSec}|${log.breakSec}|${isLogOver(log) ? "OVER" : "UNDER"}|${log.notes || ""}|${dtString}|${log.isLeaveRecord ? "LEAVE" : "WORK"}|${log.leaveType || ""}|${isWorkedLeave ? "WL" : ""}|${log.tz || ""}|${log.loginEpochMs}|${log.logoutEpochMs}|${zoneKey}|${weekKey}|${Array.isArray(log.events) ? log.events.length : 0}`;
+            const rowKey = `${log.id}|${isSelected}|${isMultiSelected}|${log.date}|${log.login}|${log.logout}|${log.dayGoal}|${log.workSec}|${log.breakSec}|${isLogOver(log) ? "OVER" : "UNDER"}|${log.notes || ""}|${dtString}|${log.isLeaveRecord ? "LEAVE" : "WORK"}|${log.leaveType || ""}|${log.leaveNote || ""}|${workedEarned ? "WE" : isWorkedLeave ? "WL" : ""}|${log.tz || ""}|${log.loginEpochMs}|${log.logoutEpochMs}|${zoneKey}|${weekKey}|${Array.isArray(log.events) ? log.events.length : 0}`;
             if (child._rowKey !== rowKey) {
               if (child._logId !== log.id) {
                 child.style.transition = "none";
@@ -49675,7 +50744,7 @@
               dom.dateSub.textContent = `(${displayMonthDay})`;
 
               if (log.isLeaveRecord) {
-                dom.meta.textContent = "Scheduled Leave";
+                dom.meta.textContent = log.leaveNote || "Scheduled Leave";
 
                 // The stats cluster is hidden by CSS for leave rows, so the
                 // type moves up beside the date in the header instead.
@@ -49746,7 +50815,12 @@
                    weekend's had both slots and this rule, and worked leave
                    had a badge of its own stuck inline in the left group. */
                 const contextTag = isWorkedLeave
-                  ? { text: "Worked Leave", variant: "badge-leave" }
+                  ? workedEarned
+                    ? {
+                        text: "Worked day off",
+                        variant: "badge-leave badge-leave-earned",
+                      }
+                    : { text: "Worked Leave", variant: "badge-leave" }
                   : isDayOff
                     ? { text: "Day off", variant: "badge-day-off" }
                     : null;
@@ -50383,7 +51457,7 @@
         const leaveCountYTD = leaves.filter((l) => {
           const dateStr = typeof l === "string" ? l : l.date;
           const fullY = parseYearFromDate(dateStr);
-          return !isNaN(fullY) && fullY === currentYear;
+          return !l.earned && !isNaN(fullY) && fullY === currentYear;
         }).length;
 
         const totalHoursVal = (ytdWorkSec / 3600).toFixed(1);
@@ -50436,13 +51510,16 @@
             if (data) {
               if (data.isLeave) {
                 hClass = "heatmap-leave";
-                title = `${dateKey}: ${data.type} Leave`;
+                title = `${dateKey}: ${leaveLabel(data.type)}`;
                 tooltipData = {
                   date: dateKey,
                   work: "—",
                   break: "—",
                   goal: "—",
-                  notes: `${data.type} Leave Day`,
+                  notes:
+                    data.type === EARNED_DAY_TYPE
+                      ? data.type
+                      : `${data.type} Leave Day`,
                 };
               } else {
                 /* P-W16, narrowed by W16: a DAY OFF that asks nothing cannot
@@ -50726,8 +51803,7 @@
 
         const reusableDate = new Date(mondayUTC);
         const workDayKeys = WorkWeek.workDaysOf(week);
-        const stats = WorkWeek.targetOf(workDayKeys, leaveSet);
-        let dynamicWeeklyGoalSec = stats.targetSec;
+        const dynamicWeeklyGoalSec = EarnedDays.weekTargetSec(week, leaveSet);
 
         for (let i = 0; i < week.keys.length; i++) {
           reusableDate.setTime(mondayUTC.getTime());
@@ -50768,9 +51844,9 @@
             const leaveRecord = leaveDates.find(
               (l) => (typeof l === "string" ? l : l.date) === dateStr,
             );
-            const leaveLabel =
+            const label =
               typeof leaveRecord === "object"
-                ? `${escapeHTML(leaveRecord.type)} Leave`
+                ? escapeHTML(leaveLabel(leaveRecord.type))
                 : "Leave";
 
             // Match the per-type colouring used by the logbook, tooltip and
@@ -50787,7 +51863,7 @@
                second line and the row stood half again as tall as the six
                around it. The second line has the same two halves and nothing
                in its right one on a day like this, so the tags go there. */
-            const leaveBadge = `<span class="badge badge-leave${leaveTypeClass ? ` ${leaveTypeClass}` : ""}">${leaveLabel}</span>`;
+            const leaveBadge = `<span class="badge badge-leave${leaveTypeClass ? ` ${leaveTypeClass}` : ""}">${label}</span>`;
             const isEmptyLeaveDay =
               dayW === 0 && dayB === 0 && (!isToday || !state.loginTimestamp);
 
@@ -50804,7 +51880,7 @@
                                     </div>
                                   </div>
                                   <div class="breakdown-row-meta">
-                                    <span>Scheduled</span>
+                                    <span>${leaveNote(leaveRecord, "Scheduled")}</span>
                                     <div class="breakdown-row-tags">${leaveBadge}</div>
                                   </div>
                                 </div>`;
@@ -51104,7 +52180,7 @@
         // ========================================================================= WEEKLY PACE
         // HELPER:
 
-        const expectedSecSoFar = WorkWeek.expectedSoFarSec(
+        const expectedSecSoFar = EarnedDays.expectedSoFarSec(
           week,
           todayStr,
           leaveSet,
@@ -51127,6 +52203,7 @@
             trendHTML = ` <span class="badge badge-trend-behind">↓ ${trendDiffH}h behind</span>`;
           }
         }
+        trendHTML += savedDaysBadge(EarnedDays.savedIn(week));
 
         if (weekMsg) {
           if (weekStartMs < todayWeekStartMs) {
@@ -51339,9 +52416,34 @@
                   ),
                 );
 
+          /* Every day the row covers, days off included: an earned day can
+             move the target of any of them (R11). */
+          const monthFrom = WorkWeek.dayOfMs(
+            Date.UTC(fullYear, viewType === "monthly" ? m : bData.monthIdx, 1),
+          );
+          const monthTo = WorkWeek.dayOfMs(
+            Date.UTC(
+              fullYear,
+              (viewType === "monthly" ? m : bData.monthIdx) + 1,
+              0,
+            ),
+          );
+          const rowFrom = bData.week
+            ? Math.max(monthFrom, bData.week.startDay)
+            : monthFrom;
+          const rowTo = bData.week
+            ? Math.min(monthTo, bData.week.endDay)
+            : monthTo;
+
           const stats = WorkWeek.targetOf(weekdays, getLeaveDateSet());
-          const bGoal = stats.targetSec;
+          const bGoal = stats.targetSec + EarnedDays.adjustSec(rowFrom, rowTo);
           bData.leaveDays = stats.leaveDays;
+          const savedNote = savedDaysBadge(
+            getEarnedIndex().saved.filter((r) => {
+              const n = WorkWeek.dayNum(r.date);
+              return n >= rowFrom && n <= rowTo;
+            }).length,
+          );
 
           grandTotalW += bucketW;
           grandTotalB += bucketB;
@@ -51438,7 +52540,7 @@
                     </div>
                   </div>
                   <div class="breakdown-row-meta">
-                    <span style="color: var(--text-muted);">${shiftText}${dayOffNote}</span>
+                    <span${savedNote ? ' class="breakdown-row-notes"' : ""} style="color: var(--text-muted);">${shiftText}${dayOffNote}${savedNote}</span>
                     <div class="font-mono stats-alignment-wrapper" style="font-size: var(--font-size-entry-stats); color: var(--text-muted); display: flex; gap: 12px;">
                       <div class="stat-column work-col flex-center">
                         <span ${isCurrentRow ? 'id="today-variance-badge"' : ""} class="badge ${badgeClass}">${ouLetter}</span><span ${isCurrentRow ? 'id="today-variance-val"' : ""}>${formatFriendlyDuration(Math.abs(diffSec), "0m")}</span>
@@ -51520,6 +52622,10 @@
               );
             }
           }
+          futureAndTodayGoalSec += EarnedDays.adjustSec(
+            WorkWeek.dayOfMs(loopDate.getTime()),
+            WorkWeek.dayOfMs(limitMs),
+          );
         }
 
         const remainingSec = Math.max(0, grandGoal - grandTotalW);
@@ -52673,6 +53779,7 @@
           localTz: safeGetLocalStorage(LOCAL_TZ_KEY) || null,
           tzDisplay: readJSONKey(TZ_DISPLAY_KEY),
           workWeek: readJSONKey(WORK_WEEK_KEY),
+          earnedDays: readJSONKey(EARNED_DAYS_KEY),
           clockFormat: (() => {
             try {
               return localStorage.getItem(CLOCK_FORMAT_KEY);
@@ -52790,7 +53897,7 @@
             const hasData =
               getLogs().length > 0 ||
               cachedTaskLogs.length > 0 ||
-              getLeaveDates().length > 0;
+              getLeaveRecords().length > 0;
             if (!hasData) return;
             const now = Date.now();
             const lastExport = Number(safeGetLocalStorage(LAST_EXPORT_KEY)) || 0;
@@ -53198,10 +54305,10 @@
         const field = (v) => (typeof v === "string" ? JSON.parse(v) : v);
         if (data.leaves) {
           const raw = field(data.leaves);
-          const heldLeaves = new Map(getLeaveDates().map((l) => [l.id, l]));
+          const heldLeaves = new Map(getLeaveRecords().map((l) => [l.id, l]));
           normalizeLeaveShape(Array.isArray(raw) ? raw : []).forEach((backup) => {
             const local = heldLeaves.get(backup.id);
-            if (local && getLeaveRecordType(local) !== backup.type) {
+            if (local && !sameLeave(local, backup)) {
               plan.leaveConflicts.push({ local, backup });
             }
           });
@@ -53283,8 +54390,8 @@
             .map(({ local, backup }) =>
               row(
                 `Leave · ${formatDateKey(backup.date, "full")}`,
-                getLeaveRecordType(local),
-                backup.type,
+                describeLeaveRecord(local),
+                describeLeaveRecord(backup),
               ),
             )
             .join("") +
@@ -53611,6 +54718,9 @@
              out and this device keeps its own (F4). */
           if (data.workWeek && WorkWeek.restore(data.workWeek)) {
             onScheduleChanged();
+          }
+          if (data.earnedDays && EarnedDays.restore(data.earnedDays)) {
+            renderWorkWeekSettings();
           }
           /* ...and for the clock format, which the setter validates. */
           if (data.clockFormat) setClockFormatPref(data.clockFormat);
@@ -54026,6 +55136,7 @@
              dropdown showing the numbers it had replaced. */
           "renderLeaveBalances",
           "renderLeaveTypeDropdown",
+          "renderWorkWeekSettings",
           "renderStaticUI",
           "renderLogbook",
         ];
@@ -54071,6 +55182,7 @@
           LOCAL_TZ_KEY,
           TZ_DISPLAY_KEY,
           WORK_WEEK_KEY, // The work week and its history
+          EARNED_DAYS_KEY, // Earned days off: the switch and the answers
           CLOCK_FORMAT_KEY, // 12-hour or 24-hour
           DATE_ORDER_KEY, // MM/DD/YY, DD/MM/YY or YYYY-MM-DD
           TZ_RECENT_KEY, // The zone picker's recent choices
@@ -54436,6 +55548,7 @@
         if (DOM.wwCatchUp && DOM.wwCatchUp.value !== s.catchUp) {
           DOM.wwCatchUp.value = s.catchUp;
         }
+        if (DOM.wwEarnedDays) DOM.wwEarnedDays.checked = EarnedDays.isOn();
 
         /* The note says the one thing the rows above cannot: that there are
            no days off to set, or that this week is the short one a week-start
@@ -54601,6 +55714,23 @@
           value === "spread"
             ? "Catch-up: spread over the week"
             : "Catch-up: next work day",
+        );
+      };
+
+      /* Not a schedule: it changes no goal and no week, so it has none of
+         the archive and Undo the rows above need. */
+      window.onEarnedDaysChange = function () {
+        const on = DOM.wwEarnedDays.checked;
+        if (!EarnedDays.setOn(on)) {
+          renderWorkWeekSettings();
+          showAppToast("Could not save — storage unavailable", "error");
+          return;
+        }
+        renderEarnedNudge();
+        showAppToast(
+          on
+            ? "nodrift will ask when a week earns a day off"
+            : "nodrift will no longer ask about earned days off",
         );
       };
 
@@ -58566,6 +59696,7 @@
         "tzDisplay",
         "presets",
         "workWeek",
+        "earnedDays",
         "clockFormat",
         "dateOrder",
       ];
@@ -58632,6 +59763,9 @@
         if (p.localTz) setLocalZonePref(p.localTz);
         if (p.tzDisplay) setZoneDisplayPref(p.tzDisplay);
         if (p.workWeek && WorkWeek.restore(p.workWeek)) onScheduleChanged();
+        if (p.earnedDays && EarnedDays.restore(p.earnedDays)) {
+          renderWorkWeekSettings();
+        }
         if (p.clockFormat) setClockFormatPref(p.clockFormat);
         if (p.dateOrder) setDateOrderPref(p.dateOrder);
         if (Array.isArray(p.presets)) {
@@ -60623,7 +61757,7 @@
 
         getLeaveDates().forEach((entry) => {
           const type = getLeaveRecordType(entry);
-          if (type === LEGACY_LEAVE_TYPE) return;
+          if (type === LEGACY_LEAVE_TYPE || entry.earned) return;
           if (deleted && Object.prototype.hasOwnProperty.call(deleted, type)) {
             return;
           }
@@ -60940,6 +62074,7 @@
       function leaveBook(dates) {
         const taken = Object.create(null);
         (dates || getLeaveDates()).forEach((entry) => {
+          if (entry.earned || entry.saved) return;
           const year = getLeaveRecordYear(getLeaveRecordDate(entry));
           if (year === null) return;
           const type = getLeaveRecordType(entry);
@@ -61459,6 +62594,14 @@
           return;
         }
 
+        if (cleanName.toLowerCase() === EARNED_DAY_TYPE.toLowerCase()) {
+          showAppToast(
+            "That one is built in — switch on “I can earn days off” in Work week",
+            "warning",
+          );
+          return;
+        }
+
         const allowances = getLeaveAllowances();
         if (allowances[cleanName] !== undefined) {
           showAppToast("Leave type already exists", "warning");
@@ -61530,9 +62673,12 @@
         if (!select || !panel) return;
 
         const allowances = getLeaveAllowances();
-        const types = Object.keys(allowances);
+        const types = Object.keys(allowances).filter(
+          (type) => type !== EARNED_DAY_TYPE,
+        );
+        if (EarnedDays.isOn()) types.push(EARNED_DAY_TYPE);
         /* A leave being edited keeps its type even where that type has since
-           been deleted. */
+           been deleted, or earned days switched off. */
         const edited = editedLeave();
         if (edited && !types.includes(edited.type)) types.push(edited.type);
 
@@ -61569,6 +62715,7 @@
         } else {
           if (triggerVal) triggerVal.textContent = "No Types Available";
         }
+        renderEarnedForm();
       };
 
       /* Builds one balances row as real nodes. Leave type names are user input
@@ -61640,6 +62787,51 @@
         return row;
       }
 
+      /* The earned days' row: saved, taken and left this year, in the columns
+         every type's row uses. The line under it opens the form. */
+      function buildEarnedBalanceRow(year) {
+        const { saved, used, left } = EarnedDays.balance(year);
+        const row = document.createElement("div");
+        row.className = "leave-balance-row";
+
+        const cell = (className, text) => {
+          const el = document.createElement("span");
+          el.className = className;
+          if (text !== undefined) el.textContent = String(text);
+          return el;
+        };
+        const typeCell = document.createElement("div");
+        typeCell.className = "leave-balance-type";
+        typeCell.append(
+          cell("leave-balance-delete-gap"),
+          cell(
+            "badge badge-leave badge-leave-earned leave-balance-badge",
+            "Saved days",
+          ),
+        );
+        const stats = document.createElement("div");
+        stats.className = "leave-balance-stats";
+        stats.append(
+          cell("leave-stat-total", saved),
+          cell("leave-stat-taken", used),
+          cell(
+            "leave-stat-left" + (left > 0 ? " positive" : ""),
+            Math.max(left, 0),
+          ),
+        );
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "leave-rule-btn";
+        btn.dataset.action = "earned-form";
+        btn.textContent =
+          left > 0
+            ? `Until ${yearEndText(year)} · add or take a day`
+            : "Add or take an earned day";
+        row.append(typeCell, stats, btn);
+        return row;
+      }
+
       /* Delegated once per container. Inline on* attributes were the previous
          wiring, which meant every render re-serialised the type name into an
          executable attribute context -- a sink that cannot be made safe by
@@ -61657,6 +62849,10 @@
         container.addEventListener("click", (e) => {
           const btn = e.target.closest("button[data-action]");
           if (!btn || !container.contains(btn)) return;
+          if (btn.dataset.action === "earned-form") {
+            openEarnedForm();
+            return;
+          }
           const type = typeOf(btn);
           if (!type) return;
           if (btn.dataset.action === "leave-rule") openLeaveRuleModal(type);
@@ -61702,6 +62898,7 @@
         const year = currentLeaveYear();
 
         const frag = document.createDocumentFragment();
+        if (EarnedDays.isOn()) frag.appendChild(buildEarnedBalanceRow(year));
         Object.keys(book.allowances).forEach((type) => {
           frag.appendChild(
             buildLeaveBalanceRow(
@@ -61716,39 +62913,111 @@
         container.replaceChildren(frag);
       };
 
-      /* The stored date of the leave the form is editing, or null when the
-         form adds a new one. */
-      let editingLeaveDate = null;
+      /* The id of the record the form is editing, or null when the form adds
+         a new one. */
+      let editingLeaveId = null;
 
       function editedLeave() {
-        return editingLeaveDate === null
+        return editingLeaveId === null
           ? undefined
-          : getLeaveDates().find((l) => l.date === editingLeaveDate);
+          : getLeaveRecords().find((l) => l.id === editingLeaveId);
       }
 
-      function setLeaveForm(date) {
+      /* What the form does with an earned day: "week" takes one the week's
+         own hours pay for, "saved" takes one saved earlier, "later" saves
+         one. Null until it is chosen, and then it follows the date. */
+      let earnedSource = null;
+
+      function typedLeaveDate() {
+        return DOM.leaveDateInput.dataset.dateKey || null;
+      }
+
+      function currentEarnedSource() {
+        return earnedSource || EarnedDays.likelySource(typedLeaveDate());
+      }
+
+      window.setEarnedSource = function (source) {
+        earnedSource = source;
+        renderEarnedForm();
+      };
+
+      window.renderEarnedForm = function () {
+        const form = document.getElementById("earned-form");
+        const on = DOM.leaveTypeSelect.value === EARNED_DAY_TYPE;
+        const edited = editedLeave();
+        const source = on ? currentEarnedSource() : null;
+        form.hidden = !on;
+        document.getElementById("leave-date-label").textContent =
+          source === "later" ? "Any Day That Week" : "Select Leave Date";
+        document.getElementById("leave-save-btn").textContent = edited
+          ? "Save Changes"
+          : source === "later"
+            ? "Save Day for Later"
+            : on
+              ? "Add Earned Day Off"
+              : "Add Leave Entry";
+        if (!on) return;
+
+        const date = typedLeaveDate() || getWorkDate();
+        const year = getLeaveRecordYear(date);
+        /* The day being edited is still there to use. */
+        const { left } = EarnedDays.balance(
+          year,
+          getLeaveRecords().filter((l) => l !== edited || l.saved),
+        );
+        ["week", "saved", "later"].forEach((id) => {
+          const btn = document.getElementById(`earned-source-${id}`);
+          btn.classList.toggle("active", id === source);
+          btn.setAttribute("aria-pressed", String(id === source));
+        });
+        const useSaved = document.getElementById("earned-source-saved");
+        useSaved.textContent = left > 0 ? `Use saved (${left})` : "Use saved";
+        useSaved.disabled = left < 1 && source !== "saved";
+
+        const week = WorkWeek.weekOf(date);
+        const day = formatFriendlyDuration(WorkWeek.workDayGoalSec(date));
+        document.getElementById("earned-hint").textContent =
+          source === "later"
+            ? `Sets aside up to ${day} of that week's extra hours. Take the day by ${yearEndText(EarnedDays.yearOf({ date }))}.`
+            : source === "saved"
+              ? `Uses 1 of your saved days. The week of ${workWeekDayLabel(week.startKey)} asks for ${day} less.`
+              : `The week keeps its goal, shared over its other work days. Ending it up to ${day} short still counts as met.`;
+      };
+
+      /* The Leaves window with an earned day ready to fill in. */
+      window.openEarnedForm = function (source) {
+        openLeaveModal();
+        earnedSource = source || null;
+        renderLeaveTypeDropdown(EARNED_DAY_TYPE);
+      };
+
+      function setLeaveForm(id) {
         const input = DOM.leaveDateInput;
+        editingLeaveId = id;
+        const edited = editedLeave();
+        if (!edited) editingLeaveId = null;
+        const date = edited ? edited.date : null;
         const p = date ? TimeZones.parseKey(date) : null;
-        editingLeaveDate = date;
+        earnedSource = !edited
+          ? null
+          : edited.saved
+            ? "later"
+            : edited.earned || null;
         if (date) input.dataset.dateKey = date;
         else delete input.dataset.dateKey;
         input.value = date ? formatDateKey(date, "full") : "";
         DOM.leaveDatePicker.value = p
           ? `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`
           : "";
-        document.getElementById("leave-save-btn").textContent = date
-          ? "Save Changes"
-          : "Add Leave Entry";
         document.getElementById("leave-cancel-edit-btn").style.display = date
           ? "flex"
           : "none";
-        const edited = editedLeave();
         renderLeaveTypeDropdown(edited && edited.type);
         renderLeaveDatesList();
       }
 
-      window.startLeaveEdit = function (date) {
-        setLeaveForm(date);
+      window.startLeaveEdit = function (id) {
+        setLeaveForm(id);
         DOM.leaveDateInput.scrollIntoView({ block: "center" });
       };
 
@@ -61764,7 +63033,7 @@
 
       window.closeLeaveModal = function () {
         DOM.leaveModal.style.display = "none";
-        editingLeaveDate = null;
+        editingLeaveId = null;
       };
 
       /* Everything a leave day shows up on: its own list, the balances, the
@@ -61810,15 +63079,37 @@
           return;
         }
 
+        const source = type === EARNED_DAY_TYPE ? currentEarnedSource() : null;
+        const [entry] = normalizeLeaveShape([
+          source === "later"
+            ? { date, saved: true }
+            : source
+              ? { date, earned: source }
+              : { date, type },
+        ]);
         const edited = editedLeave();
-        if (edited && edited.date === date && edited.type === type) {
+        if (edited && edited.id === entry.id && sameLeave(edited, entry)) {
           endLeaveEdit();
           return;
         }
 
-        const others = getLeaveDates().filter((l) => l !== edited);
-        if (others.some((l) => l.date === date)) {
-          showAppToast("Date already marked as leave", "warning");
+        const held = getLeaveRecords();
+        const others = held.filter((l) => l !== edited);
+        if (others.some((l) => l.id === entry.id)) {
+          showAppToast(
+            entry.saved
+              ? "A day is already saved on that date — pick another in its week"
+              : "Date already marked as leave",
+            "warning",
+          );
+          return;
+        }
+
+        const refused =
+          (source && refuseEarnedDay(entry)) ||
+          refuseSavedDays(held, [...others, entry]);
+        if (refused) {
+          showAppToast(refused, "warning");
           return;
         }
 
@@ -61836,14 +63127,12 @@
            updateLeaveAllowance, which stops an allowance being cut below what
            has already been taken against it; together they make a negative
            balance unreachable rather than merely discouraged. */
-        const next = [...others, { date, type }];
+        const next = [...others, entry];
         const year = getLeaveRecordYear(date);
-        const short = leaveYearLeftShort(
-          leaveBook(),
-          leaveBook(next),
-          type,
-          year,
-        );
+        /* An earned day has no allowance to be short of. */
+        const short = source
+          ? null
+          : leaveYearLeftShort(leaveBook(), leaveBook(next), type, year);
         if (short === year) {
           const { taken, total } = leaveYearFor(leaveBook(others), type, year);
           const other = year !== currentLeaveYear();
@@ -61865,13 +63154,17 @@
           return;
         }
 
-        if (!asUserDelete(() => saveLeaveDates(next))) {
+        if (!asUserDelete(() => saveLeaveRecords(next))) {
           renderLeaveDatesList();
           showAppToast("Storage full — that leave day was not saved", "error");
           return;
         }
         endLeaveEdit();
         refreshLeaveViews();
+        if (entry.saved) {
+          showAppToast(savedDayMessage(entry));
+          return;
+        }
 
         /* W8: leave on a day off changes no goal -- the day already asks what
            a day off asks -- and saying so where it is booked is the whole
@@ -61884,16 +63177,56 @@
         );
       };
 
-      window.removeLeaveDate = function (date) {
-        const kept = getLeaveDates().filter((l) => l.date !== date);
-        if (!asUserDelete(() => saveLeaveDates(kept))) {
+      /* Why an earned day cannot go on this date, or "" when it can. */
+      function refuseEarnedDay(entry) {
+        if (entry.saved) {
+          return WorkWeek.weekOf(entry.date).startDay >
+            WorkWeek.dayNum(getWorkDate())
+            ? "That week has not started yet"
+            : "";
+        }
+        return WorkWeek.isWorkDay(entry.date)
+          ? ""
+          : `${weekdayName(entry.date)} is already a day off`;
+      }
+
+      /* Why a change cannot take a saved day, or take one away, or "". */
+      function refuseSavedDays(before, after) {
+        const year = EarnedDays.yearLeftShort(before, after);
+        if (year === null) return "";
+        if (
+          EarnedDays.balance(year, after).used <=
+          EarnedDays.balance(year, before).used
+        )
+          return "That saved day is already taken — remove the day off first";
+        return EarnedDays.balance(year - 1, before).left > 0
+          ? `Days saved in ${year - 1} expire on Dec 31, ${year - 1}`
+          : `No saved days left in ${year}`;
+      }
+
+      window.removeLeaveDate = function (id) {
+        const held = getLeaveRecords();
+        const gone = held.find((l) => l.id === id);
+        if (!gone) return;
+        const kept = held.filter((l) => l !== gone);
+        const refused = refuseSavedDays(held, kept);
+        if (refused) {
+          showAppToast(refused, "warning");
+          return;
+        }
+        if (!asUserDelete(() => saveLeaveRecords(kept))) {
           renderLeaveDatesList();
           showAppToast("Storage full — the leave day was not removed", "error");
           return;
         }
-        if (editingLeaveDate === date) endLeaveEdit();
+        if (editingLeaveId === id) endLeaveEdit();
         refreshLeaveViews();
-        showAppToast(`Removed leave on ${formatDateKey(date, "full")}`);
+        const what = gone.saved
+          ? "saved day from"
+          : gone.earned
+            ? "earned day off on"
+            : "leave on";
+        showAppToast(`Removed ${what} ${formatDateKey(gone.date, "full")}`);
       };
 
       /**
@@ -61905,7 +63238,7 @@
 
         /* Latest first, whatever order storage holds: a sync, a restore and an
            entry made here each write their own. */
-        const currentLeaves = getLeaveDates().sort(
+        const currentLeaves = getLeaveRecords().sort(
           (a, b) => leaveSortKey(b.date) - leaveSortKey(a.date),
         );
         const countEl = document.getElementById("leave-count");
@@ -61915,14 +63248,25 @@
           return;
         }
 
+        const savedStates = EarnedDays.savedStates();
         let html = "";
-        currentLeaves.forEach(({ date, type }) => {
+        currentLeaves.forEach((entry) => {
+          const { id, date, type, saved } = entry;
           /* Two different strings on purpose: the row SHOWS the date in the
-             chosen order, and its buttons carry the STORED key, because that
+             chosen order, and its buttons carry the STORED id, because that
              is what removeLeaveDate and startLeaveEdit match on (F1). */
           const safeDate = escapeHTML(formatDateKey(date, "full"));
-          const safeKey = escapeHTML(date);
-          const safeType = escapeHTML(type);
+          const safeId = escapeHTML(id);
+          const safeType = escapeHTML(saved ? "Saved" : type);
+          const what = saved ? "saved day from" : "leave on";
+          const savedState = saved ? savedStates.get(id) : "";
+          const note = !saved
+            ? ""
+            : savedState === "used"
+              ? "Used"
+              : savedState === "expired"
+                ? "Expired"
+                : `Until ${yearEndText(EarnedDays.yearOf(entry))}`;
 
           const visuals = getLeaveVisuals(type);
           const badgeClass = visuals.badgeClass
@@ -61930,16 +63274,16 @@
             : "badge-leave";
 
           html += `
-            <div class="leave-list-item${date === editingLeaveDate ? " is-editing" : ""}">
+            <div class="leave-list-item${id === editingLeaveId ? " is-editing" : ""}">
               <div>
                 <span style="font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1;">${safeDate}</span>
-                <span class="badge ${badgeClass}">${safeType}</span>
+                <span class="badge ${badgeClass}">${safeType}</span>${note ? `<span class="leave-list-note">${note}</span>` : ""}
               </div>
               <div>
-                <button class="leave-edit-btn" data-action="edit-leave" data-date="${safeKey}" title="Edit Leave" aria-label="Edit leave on ${safeDate}">
+                <button class="leave-edit-btn" data-action="edit-leave" data-id="${safeId}" title="Edit Leave" aria-label="Edit ${what} ${safeDate}">
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${getSprite("sprite-041")}</svg>
                 </button>
-                <button class="leave-delete-btn" data-action="remove-leave" data-date="${safeKey}" title="Remove Leave" aria-label="Remove leave on ${safeDate}">
+                <button class="leave-delete-btn" data-action="remove-leave" data-id="${safeId}" title="Remove Leave" aria-label="Remove ${what} ${safeDate}">
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${getSprite("sprite-004")}</svg>
                 </button>
               </div>
@@ -61954,9 +63298,14 @@
           const btn = e.target.closest("button[data-action]");
           if (!btn) return;
           if (btn.dataset.action === "edit-leave")
-            startLeaveEdit(btn.dataset.date);
-          else removeLeaveDate(btn.dataset.date);
+            startLeaveEdit(btn.dataset.id);
+          else removeLeaveDate(btn.dataset.id);
         });
+      }
+
+      /* Typed or picked, the date decides what the earned-day form says. */
+      if (DOM.leaveDateInput) {
+        DOM.leaveDateInput.addEventListener("change", () => renderEarnedForm());
       }
 
       window.savePresetModal = function () {
